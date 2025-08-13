@@ -42,7 +42,8 @@ class ClickHouseLoader:
         self.user = user or settings.clickhouse_user
         self.password = password or settings.clickhouse_password
         
-        self.base_url = f"http://{self.host}:{self.port}"
+        # 构建包含数据库的URL，确保查询在正确的数据库上下文中执行
+        self.base_url = f"http://{self.host}:{self.port}/{self.database}"
         
         # HTTP客户端
         self.client = httpx.AsyncClient(timeout=30)
@@ -60,6 +61,9 @@ class ClickHouseLoader:
             查询结果
         """
         try:
+            # 记录查询日志用于调试
+            logger.debug(f"执行ClickHouse查询: {query[:100]}...")
+            
             response = await self.client.post(
                 self.base_url,
                 data=query,
@@ -67,12 +71,16 @@ class ClickHouseLoader:
             )
             
             if response.status_code != 200:
-                raise Exception(f"ClickHouse查询失败: {response.status_code} - {response.text}")
+                error_msg = f"ClickHouse查询失败: {response.status_code} - {response.text}"
+                logger.error(f"查询失败，URL: {self.base_url}")
+                logger.error(f"查询语句: {query}")
+                raise Exception(error_msg)
             
             return response.text.strip()
             
         except Exception as e:
             logger.error(f"执行ClickHouse查询失败: {e}")
+            logger.error(f"数据库URL: {self.base_url}")
             raise
     
     async def test_connection(self) -> bool:
@@ -161,7 +169,7 @@ class ClickHouseLoader:
                 
                 # 构建完整的INSERT语句
                 insert_query = f"""
-                INSERT INTO {self.database}.rights_issue (
+                INSERT INTO rights_issue (
                     stock_code, company_name, announcement_date,
                     rights_price, rights_price_premium_text, rights_price_premium,
                     rights_ratio, current_price, current_price_premium_text, current_price_premium,
@@ -232,7 +240,7 @@ class ClickHouseLoader:
                 
                 # 构建完整的INSERT语句
                 insert_query = f"""
-                INSERT INTO {self.database}.placement (
+                INSERT INTO placement (
                     stock_code, company_name, announcement_date,
                     placement_price, placement_price_premium_text, placement_price_premium,
                     new_shares_ratio, current_price, current_price_premium_text, current_price_premium,
@@ -294,7 +302,7 @@ class ClickHouseLoader:
                 
                 # 构建完整的INSERT语句
                 insert_query = f"""
-                INSERT INTO {self.database}.consolidation (
+                INSERT INTO consolidation (
                     stock_code, company_name, announcement_date,
                     temporary_counter, consolidation_ratio, effective_date,
                     other_corporate_actions, status
@@ -316,7 +324,7 @@ class ClickHouseLoader:
     async def get_table_count(self, table_name: str) -> int:
         """获取表的记录数"""
         try:
-            result = await self.execute_query(f"SELECT count() FROM {self.database}.{table_name}")
+            result = await self.execute_query(f"SELECT count() FROM {table_name}")
             return int(result)
         except Exception as e:
             logger.error(f"获取表 {table_name} 记录数失败: {e}")
@@ -325,7 +333,7 @@ class ClickHouseLoader:
     async def clear_table(self, table_name: str) -> bool:
         """清空表数据"""
         try:
-            await self.execute_query(f"TRUNCATE TABLE {self.database}.{table_name}")
+            await self.execute_query(f"TRUNCATE TABLE {table_name}")
             logger.info(f"✅ 已清空表 {table_name}")
             return True
         except Exception as e:

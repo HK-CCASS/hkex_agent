@@ -1,5 +1,29 @@
 """
 HKEX 多Agent分析系统 - FastAPI 主应用
+
+这是港交所多代理分析系统的主应用入口点，基于FastAPI框架构建。
+系统支持对港股企业行动（供股、配股、合股）进行智能化分析，
+通过多专家代理协同工作，提供全面的财务分析和市场洞察。
+
+主要功能：
+- 企业行动分析（supply issue, placement, consolidation）
+- 批量分析处理
+- 工作流引擎驱动的智能分析
+- 质量控制和自动重试机制
+- 知识库增强分析
+- 综合分析和比较分析
+- 市场洞察获取
+- 系统健康监控
+
+技术栈：
+- FastAPI: 高性能Web框架
+- Multi-Agent系统: 协同分析架构
+- ClickHouse: 时序数据存储
+- Milvus: 向量数据库
+- LangChain/LangGraph: 工作流引擎
+
+作者: HKEX分析团队
+版本: 1.0.0
 """
 
 import logging
@@ -29,7 +53,28 @@ coordinator: Optional[MultiAgentCoordinator] = None
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
-    """应用生命周期管理"""
+    """
+    应用生命周期管理器，处理系统启动和关闭的完整流程
+    
+    这个异步上下文管理器负责：
+    1. 系统启动时初始化多Agent协调器
+    2. 建立数据库连接（ClickHouse, Milvus）
+    3. 初始化各专家代理
+    4. 系统关闭时清理所有资源
+    
+    Args:
+        app (FastAPI): FastAPI应用实例
+        
+    Yields:
+        None: 在系统运行期间yield控制权
+        
+    Raises:
+        Exception: 当系统初始化失败时抛出异常
+        
+    Note:
+        这是FastAPI推荐的应用生命周期管理方式，
+        确保资源的正确初始化和清理
+    """
     global coordinator
     
     logger.info("🚀 启动HKEX多Agent分析系统...")
@@ -73,7 +118,23 @@ app.add_middleware(
 
 
 def get_coordinator() -> MultiAgentCoordinator:
-    """获取协调器实例"""
+    """
+    依赖注入函数：获取多Agent协调器实例
+    
+    这是一个FastAPI依赖注入函数，用于在API端点中获取
+    已初始化的多Agent协调器实例。确保系统已正确启动
+    并且协调器可用。
+    
+    Returns:
+        MultiAgentCoordinator: 已初始化的协调器实例
+        
+    Raises:
+        HTTPException: 当系统尚未初始化完成时抛出503错误
+        
+    Note:
+        这个函数通过FastAPI的Depends机制注入到各个API端点中，
+        提供统一的协调器访问方式
+    """
     if coordinator is None:
         raise HTTPException(status_code=503, detail="系统尚未初始化完成")
     return coordinator
@@ -81,7 +142,32 @@ def get_coordinator() -> MultiAgentCoordinator:
 
 @app.get("/")
 async def root():
-    """根路径 - 系统信息"""
+    """
+    根路径端点 - 返回系统基本信息
+    
+    提供系统的基本信息和状态，用于快速检查服务是否运行正常。
+    包含服务名称、版本、当前状态、时间戳以及相关文档链接。
+    
+    Returns:
+        Dict[str, str]: 包含以下信息的字典
+            - service: 服务名称
+            - version: 系统版本
+            - status: 运行状态
+            - timestamp: 当前时间戳（ISO格式）
+            - documentation: API文档链接
+            - health_check: 健康检查端点
+            
+    Example:
+        GET /
+        返回：{
+            "service": "HKEX 多Agent分析系统",
+            "version": "1.0.0",
+            "status": "running",
+            "timestamp": "2024-01-01T12:00:00",
+            "documentation": "/docs",
+            "health_check": "/health"
+        }
+    """
     return {
         "service": "HKEX 多Agent分析系统",
         "version": "1.0.0",
@@ -94,7 +180,39 @@ async def root():
 
 @app.get("/health")
 async def health_check(coordinator: MultiAgentCoordinator = Depends(get_coordinator)):
-    """健康检查"""
+    """
+    系统健康检查端点
+    
+    执行全面的系统健康检查，包括：
+    - 多Agent协调器状态
+    - 数据库连接状态（ClickHouse、Milvus）
+    - 各专家代理的可用性
+    - 系统资源使用情况
+    
+    Args:
+        coordinator (MultiAgentCoordinator): 通过依赖注入获得的协调器实例
+        
+    Returns:
+        Dict[str, Any]: 健康检查结果，包含：
+            - status: 整体健康状态 ("healthy" 或 "unhealthy")
+            - timestamp: 检查时间戳
+            - system_health: 详细的系统状态信息
+            
+    Raises:
+        HTTPException: 当系统健康检查失败时抛出503错误
+        
+    Example:
+        GET /health
+        返回：{
+            "status": "healthy",
+            "timestamp": "2024-01-01T12:00:00",
+            "system_health": {
+                "coordinator_status": "active",
+                "database_connections": {...},
+                "agents_status": {...}
+            }
+        }
+    """
     try:
         health_status = await coordinator.get_system_health()
         
@@ -111,6 +229,34 @@ async def health_check(coordinator: MultiAgentCoordinator = Depends(get_coordina
 from pydantic import BaseModel
 
 class CorporateActionRequest(BaseModel):
+    """
+    企业行动分析请求的数据模型
+    
+    定义了企业行动分析API的输入参数结构，包含必要的
+    企业行动信息和可选的补充数据。
+    
+    Attributes:
+        action_type (str): 企业行动类型，支持以下值：
+            - "rights_issue": 供股
+            - "placement": 配股  
+            - "consolidation": 合股
+        stock_code (str): 股票代码，格式如"0700.HK"
+        company_name (Optional[str]): 公司名称，可选
+        event_date (Optional[str]): 事件日期，ISO格式字符串
+        additional_data (Optional[Dict[str, Any]]): 额外的分析参数
+        
+    Example:
+        {
+            "action_type": "rights_issue",
+            "stock_code": "0700.HK", 
+            "company_name": "腾讯控股",
+            "event_date": "2024-01-15",
+            "additional_data": {
+                "ratio": "1:10",
+                "subscription_price": 320.0
+            }
+        }
+    """
     action_type: str
     stock_code: str
     company_name: Optional[str] = None
@@ -123,14 +269,48 @@ async def analyze_corporate_action(
     coordinator: MultiAgentCoordinator = Depends(get_coordinator)
 ):
     """
-    分析企业行动
+    企业行动分析API端点 - 核心分析功能
+    
+    这是系统的主要分析入口，执行对指定企业行动的详细分析。
+    通过多专家代理协同工作，提供全面的财务分析、市场影响评估
+    和投资建议。
+    
+    支持的企业行动类型：
+    - rights_issue: 供股分析，包括稀释影响、认购权价值等
+    - placement: 配股分析，评估价格折让和股权稀释
+    - consolidation: 合股分析，计算合股比例和影响
     
     Args:
-        action_type: 企业行动类型 (rights_issue, placement, consolidation)
-        stock_code: 股票代码
-        company_name: 公司名称（可选）
-        event_date: 事件日期（可选）
-        additional_data: 额外数据（可选）
+        request (CorporateActionRequest): 分析请求，包含：
+            - action_type: 企业行动类型
+            - stock_code: 股票代码
+            - company_name: 公司名称（可选）
+            - event_date: 事件日期（可选）
+            - additional_data: 额外分析参数（可选）
+        coordinator: 多Agent协调器（依赖注入）
+        
+    Returns:
+        Dict[str, Any]: 分析结果，包含：
+            - success: 分析是否成功
+            - timestamp: 分析时间戳
+            - request: 原始请求信息
+            - result: 详细分析结果
+            
+    Raises:
+        HTTPException: 
+            - 400: 输入参数错误（不支持的企业行动类型、股票代码格式错误）
+            - 500: 分析过程中发生错误
+            
+    Example:
+        POST /api/v1/analyze/corporate-action
+        Body: {
+            "action_type": "rights_issue",
+            "stock_code": "0700.HK",
+            "company_name": "腾讯控股"
+        }
+        
+    Time Complexity: O(n) where n is the complexity of multi-agent analysis
+    Space Complexity: O(m) where m is the size of analysis results
     """
     try:
         # 验证输入
@@ -559,7 +739,27 @@ async def get_agents_info(coordinator: MultiAgentCoordinator = Depends(get_coord
 
 @app.exception_handler(Exception)
 async def global_exception_handler(request, exc):
-    """全局异常处理器"""
+    """
+    全局异常处理器 - 统一异常响应格式
+    
+    捕获所有未被其他异常处理器处理的异常，确保API返回
+    一致的错误响应格式。记录异常详情以便调试，同时避免
+    向客户端暴露敏感的内部错误信息。
+    
+    Args:
+        request: FastAPI请求对象
+        exc (Exception): 捕获到的异常实例
+        
+    Returns:
+        JSONResponse: 标准化的错误响应，包含：
+            - success: 固定为False
+            - error: 用户友好的错误描述
+            - detail: 异常详细信息
+            - timestamp: 错误发生时间戳
+            
+    Note:
+        在生产环境中应考虑过滤敏感信息，避免泄露系统内部细节
+    """
     logger.error(f"未处理的异常: {exc}")
     return JSONResponse(
         status_code=500,
@@ -573,6 +773,24 @@ async def global_exception_handler(request, exc):
 
 
 if __name__ == "__main__":
+    """
+    应用启动入口点
+    
+    当直接执行此脚本时启动FastAPI应用服务器。
+    使用uvicorn作为ASGI服务器，配置为开发模式。
+    
+    配置说明：
+    - host="0.0.0.0": 允许外部访问
+    - port=8000: 默认端口
+    - reload=True: 开发模式，文件变更时自动重载
+    - log_level="info": 日志级别
+    
+    生产环境部署时应使用：
+    - 生产级ASGI服务器（如gunicorn + uvicorn workers）
+    - 环境变量配置
+    - 关闭reload模式
+    - 配置SSL证书
+    """
     settings = get_settings()
     
     # 启动应用
