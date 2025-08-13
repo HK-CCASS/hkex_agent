@@ -1,0 +1,98 @@
+2025-08-13 01:05:09,227 - __main__ - INFO - 🧪 运行在测试模式
+2025-08-13 01:05:09,227 - __main__ - INFO - 🚀 启动PDF文档处理脚本
+2025-08-13 01:05:09,228 - __main__ - INFO - 📁 PDF目录: hkexannpdf
+2025-08-13 01:05:09,228 - __main__ - INFO - 📊 批次大小: 5
+2025-08-13 01:05:09,228 - __main__ - INFO - ⚡ 最大并发: 1
+2025-08-13 01:05:09,228 - __main__ - INFO - 📝 最大文件数: 2
+2025-08-13 01:05:09,229 - services.document_processor.pdf_parser - INFO - 港交所PDF解析器初始化完成
+2025-08-13 01:05:09,229 - services.document_processor.vectorizer - INFO - 初始化文档向量化处理器 - 集合: pdf_embeddings_v2, 批大小: 5
+2025-08-13 01:05:09,231 - services.document_processor.pipeline - INFO - 文档处理管道初始化完成:
+2025-08-13 01:05:09,231 - services.document_processor.pipeline - INFO -   PDF目录: hkexannpdf
+2025-08-13 01:05:09,231 - services.document_processor.pipeline - INFO -   集合名称: pdf_embeddings_v2
+2025-08-13 01:05:09,231 - services.document_processor.pipeline - INFO -   批次大小: 5
+2025-08-13 01:05:09,231 - services.document_processor.pipeline - INFO -   最大并发: 1
+2025-08-13 01:05:09,231 - services.document_processor.pipeline - INFO - 🚀 启动文档处理管道
+2025-08-13 01:05:09,232 - services.document_processor.pipeline - INFO - 📊 测试向量化功能...
+2025-08-13 01:05:09,232 - services.document_processor.vectorizer - INFO - 测试向量化功能...
+2025-08-13 01:05:09,743 - services.embeddings.siliconflow_client - INFO - 初始化SiliconFlow嵌入客户端 - 模型: Qwen/Qwen3-Embedding-8B, 速率限制: 10/s
+2025-08-13 01:05:09,988 - httpx - INFO - HTTP Request: POST https://api.siliconflow.cn/v1/embeddings "HTTP/1.1 200 OK"
+2025-08-13 01:05:10,031 - services.document_processor.vectorizer - INFO - ✅ 向量化测试成功
+2025-08-13 01:05:10,031 - services.document_processor.pipeline - INFO - 📁 扫描PDF文件...
+2025-08-13 01:05:10,032 - services.document_processor.pipeline - INFO - 扫描PDF文件: hkexannpdf
+2025-08-13 01:05:10,036 - services.document_processor.pipeline - INFO - 限制处理文件数量为: 2
+2025-08-13 01:05:10,036 - services.document_processor.pipeline - INFO - 发现 2 个PDF文件
+2025-08-13 01:05:10,036 - services.document_processor.pipeline - INFO - 文件分布: {'公告及通告': 2}
+2025-08-13 01:05:10,036 - services.document_processor.pipeline - INFO - ⚡ 开始文档处理...
+2025-08-13 01:05:10,037 - services.document_processor.pipeline - INFO - 开始批量处理 2 个PDF文档
+2025-08-13 01:05:10,037 - services.document_processor.pdf_parser - INFO - 开始解析PDF: hkexannpdf\00768\公告及通告\持續關連交易\2025-01-22_00768_開明投資_持續關連交易.pdf
+2025-08-13 01:05:10,117 - services.document_processor.pdf_parser - INFO - PDF解析完成: hkexannpdf\00768\公告及通告\持續關連交易\2025-01-22_00768_開明投資_持續關連交易.pdf
+2025-08-13 01:05:10,117 - services.document_processor.pdf_parser - INFO -   总chunks: 34, 开头语chunks: 0, 内容chunks: 34
+2025-08-13 01:05:10,117 - services.document_processor.pdf_parser - INFO -   平均token数: 536.2
+2025-08-13 01:05:10,117 - services.document_processor.vectorizer - INFO - 开始向量化文档: 2025-01-22_00768_開明投資_持續關連交易.pdf
+2025-08-13 01:05:10,118 - services.document_processor.vectorizer - INFO - 文档分块统计: 总计34, 内容块34, 开头语0
+2025-08-13 01:05:10,502 - httpx - INFO - HTTP Request: POST https://api.siliconflow.cn/v1/embeddings "HTTP/1.1 200 OK"
+2025-08-13 01:05:10,575 - services.milvus.collection_manager - INFO - 初始化Milvus集合管理器 - localhost:19530
+2025-08-13 01:05:10,645 - services.milvus.collection_manager - INFO - ✅ Milvus连接成功
+2025-08-13 01:05:13,770 - services.milvus.collection_manager - INFO - ✅ 向集合 pdf_embeddings_v2 插入 5 条数据
+2025-08-13 01:05:13,771 - services.milvus.collection_manager - INFO - Milvus连接已断开
+2025-08-13 01:05:15,436 - httpx - INFO - HTTP Request: POST https://api.siliconflow.cn/v1/embeddings "HTTP/1.1 200 OK"
+2025-08-13 01:05:15,528 - services.milvus.collection_manager - INFO - ✅ Milvus连接成功
+2025-08-13 01:05:18,621 - services.milvus.collection_manager - INFO - ✅ 向集合 pdf_embeddings_v2 插入 5 条数据
+2025-08-13 01:05:18,621 - services.milvus.collection_manager - INFO - Milvus连接已断开
+2025-08-13 01:05:18,904 - httpx - INFO - HTTP Request: POST https://api.siliconflow.cn/v1/embeddings "HTTP/1.1 200 OK"
+2025-08-13 01:05:18,964 - services.milvus.collection_manager - INFO - ✅ Milvus连接成功
+2025-08-13 01:05:21,551 - services.milvus.collection_manager - INFO - ✅ 向集合 pdf_embeddings_v2 插入 5 条数据
+2025-08-13 01:05:21,551 - services.milvus.collection_manager - INFO - Milvus连接已断开
+2025-08-13 01:05:21,894 - httpx - INFO - HTTP Request: POST https://api.siliconflow.cn/v1/embeddings "HTTP/1.1 200 OK"
+2025-08-13 01:05:21,960 - services.milvus.collection_manager - INFO - ✅ Milvus连接成功
+2025-08-13 01:05:25,044 - services.milvus.collection_manager - INFO - ✅ 向集合 pdf_embeddings_v2 插入 5 条数据
+2025-08-13 01:05:25,045 - services.milvus.collection_manager - INFO - Milvus连接已断开
+2025-08-13 01:05:25,334 - httpx - INFO - HTTP Request: POST https://api.siliconflow.cn/v1/embeddings "HTTP/1.1 200 OK"
+2025-08-13 01:05:25,396 - services.milvus.collection_manager - INFO - ✅ Milvus连接成功
+2025-08-13 01:05:28,528 - services.milvus.collection_manager - INFO - ✅ 向集合 pdf_embeddings_v2 插入 5 条数据
+2025-08-13 01:05:28,528 - services.milvus.collection_manager - INFO - Milvus连接已断开
+2025-08-13 01:05:28,910 - httpx - INFO - HTTP Request: POST https://api.siliconflow.cn/v1/embeddings "HTTP/1.1 200 OK"
+2025-08-13 01:05:28,972 - services.milvus.collection_manager - INFO - ✅ Milvus连接成功
+2025-08-13 01:05:32,607 - services.milvus.collection_manager - INFO - ✅ 向集合 pdf_embeddings_v2 插入 5 条数据
+2025-08-13 01:05:32,607 - services.milvus.collection_manager - INFO - Milvus连接已断开
+2025-08-13 01:05:32,801 - httpx - INFO - HTTP Request: POST https://api.siliconflow.cn/v1/embeddings "HTTP/1.1 200 OK"
+2025-08-13 01:05:32,863 - services.milvus.collection_manager - INFO - ✅ Milvus连接成功
+2025-08-13 01:05:35,984 - services.milvus.collection_manager - INFO - ✅ 向集合 pdf_embeddings_v2 插入 4 条数据
+2025-08-13 01:05:35,984 - services.milvus.collection_manager - INFO - Milvus连接已断开
+2025-08-13 01:05:35,985 - services.document_processor.vectorizer - INFO - 文档向量化完成: 2025-01-22_00768_開明投資_持續關連交易.pdf
+2025-08-13 01:05:35,986 - services.document_processor.vectorizer - INFO -   向量化: 34/34 内容块
+2025-08-13 01:05:35,986 - services.document_processor.vectorizer - INFO -   跳过: 0 开头语块
+2025-08-13 01:05:35,986 - services.document_processor.vectorizer - INFO -   耗时: 25.87秒
+2025-08-13 01:05:35,987 - services.document_processor.pipeline - INFO - ✅ [1/2] 2025-01-22_00768_開明投資_持續關連交易.pdf - 向量化: 34, 跳过: 0
+2025-08-13 01:05:35,987 - services.document_processor.pdf_parser - INFO - 开始解析PDF: hkexannpdf\00768\公告及通告\資產淨值\2025-01-13_00768_開明投資_資產淨值.pdf
+2025-08-13 01:05:35,993 - services.document_processor.pdf_parser - INFO - PDF解析完成: hkexannpdf\00768\公告及通告\資產淨值\2025-01-13_00768_開明投資_資產淨值.pdf
+2025-08-13 01:05:35,993 - services.document_processor.pdf_parser - INFO -   总chunks: 1, 开头语chunks: 0, 内容chunks: 1
+2025-08-13 01:05:35,994 - services.document_processor.pdf_parser - INFO -   平均token数: 310.0
+2025-08-13 01:05:35,994 - services.document_processor.vectorizer - INFO - 开始向量化文档: 2025-01-13_00768_開明投資_資產淨值.pdf
+2025-08-13 01:05:35,994 - services.document_processor.vectorizer - INFO - 文档分块统计: 总计1, 内容块1, 开头语0
+2025-08-13 01:05:36,136 - httpx - INFO - HTTP Request: POST https://api.siliconflow.cn/v1/embeddings "HTTP/1.1 200 OK"
+2025-08-13 01:05:36,187 - services.milvus.collection_manager - INFO - ✅ Milvus连接成功
+2025-08-13 01:05:39,223 - services.milvus.collection_manager - INFO - ✅ 向集合 pdf_embeddings_v2 插入 1 条数据
+2025-08-13 01:05:39,223 - services.milvus.collection_manager - INFO - Milvus连接已断开
+2025-08-13 01:05:39,224 - services.document_processor.vectorizer - INFO - 文档向量化完成: 2025-01-13_00768_開明投資_資產淨值.pdf
+2025-08-13 01:05:39,224 - services.document_processor.vectorizer - INFO -   向量化: 1/1 内容块
+2025-08-13 01:05:39,225 - services.document_processor.vectorizer - INFO -   跳过: 0 开头语块
+2025-08-13 01:05:39,225 - services.document_processor.vectorizer - INFO -   耗时: 3.23秒
+2025-08-13 01:05:39,225 - services.document_processor.pipeline - INFO - ✅ [2/2] 2025-01-13_00768_開明投資_資產淨值.pdf - 向量化: 1, 跳过: 0
+2025-08-13 01:05:39,225 - services.document_processor.pipeline - INFO - 进度: 2/2 (100.0%)
+2025-08-13 01:05:39,226 - services.document_processor.pipeline - INFO - 批量处理完成:
+2025-08-13 01:05:39,226 - services.document_processor.pipeline - INFO -   成功: 2/2 文件
+2025-08-13 01:05:39,226 - services.document_processor.pipeline - INFO -   失败: 0 文件
+2025-08-13 01:05:39,226 - services.document_processor.pipeline - INFO -   向量化: 35 chunks
+2025-08-13 01:05:39,226 - services.document_processor.pipeline - INFO -   跳过: 0 chunks
+2025-08-13 01:05:39,226 - services.document_processor.pipeline - INFO -   总耗时: 29.19秒
+2025-08-13 01:05:39,226 - services.document_processor.pipeline - INFO -   平均速度: 0.07 文件/秒
+2025-08-13 01:05:39,226 - services.document_processor.pipeline - INFO - 🎉 文档处理管道完成! 总耗时: 29.99秒
+2025-08-13 01:05:39,226 - __main__ - INFO - 🎉 处理完成!
+2025-08-13 01:05:39,226 - __main__ - INFO - 📊 统计信息:
+2025-08-13 01:05:39,226 - __main__ - INFO -   总文件: 2
+2025-08-13 01:05:39,226 - __main__ - INFO -   成功: 2
+2025-08-13 01:05:39,226 - __main__ - INFO -   失败: 0
+2025-08-13 01:05:39,227 - __main__ - INFO -   向量化chunks: 35
+2025-08-13 01:05:39,227 - __main__ - INFO -   跳过chunks: 0
+2025-08-13 01:05:39,227 - __main__ - INFO -   总耗时: 29.99秒
