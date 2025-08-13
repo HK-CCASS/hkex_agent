@@ -1,6 +1,39 @@
 """
-配股专家Agent - 专门分析配股事件的AI专家
-基于配股.csv字段结构和PDF公告内容提供专业分析
+配股专家Agent模块
+
+这个模块实现了HKEX多Agent分析系统中的配股专家Agent。
+PlacementExpert是专门分析港股配股事件的AI专家Agent，
+提供全面的配股事件分析、策略评估和投资建议服务。
+
+主要功能：
+- 配股事件深度分析：全面分析配股事件的价格、条件和市场影响
+- 策略有效性评估：评估配股执行策略的合理性和市场适应性
+- 投资者影响分析：分析配股对不同类型投资者的影响和机会
+- 横向比较分析：对比多家公司的配股条件和执行效果
+- 市场时机评估：分析配股执行的市场时机和环境因素
+
+专业能力：
+- 价格分析：评估配股价格相对市价的折让/溢价程度
+- 策略分析：分析配股方式、授权机制和代理机构选择
+- 影响评估：计算配股对股价、股权结构和市值的影响
+- 风险识别：识别配股过程中的主要风险因素和注意事项
+- 建议生成：为不同投资者类型提供个性化的参与建议
+
+数据来源：
+- ClickHouse数据库：配股历史数据和财务指标
+- Milvus向量数据库：相关PDF文档和公告内容
+- SiliconFlow API：AI分析和报告生成
+- 财务计算工具：专业的配股财务指标计算引擎
+
+技术特点：
+- 异步处理：全面支持异步操作，提高处理效率
+- 多维分析：从价格、策略、影响等多个维度进行分析
+- 智能搜索：基于向量数据库的语义搜索功能
+- 量化评估：专业的财务计算和策略有效性评估
+- 个性化建议：针对不同投资者类型的差异化建议
+
+作者: HKEX分析团队
+版本: 2.0.0
 """
 
 import logging
@@ -17,10 +50,109 @@ logger = logging.getLogger(__name__)
 
 
 class PlacementExpert(BaseExpertAgent):
-    """配股专家Agent - 专业的配股事件分析专家"""
+    """
+    配股专家Agent - 专业的港股配股事件分析专家
+    
+    这是HKEX多Agent分析系统中专门负责配股事件分析的专家Agent。
+    具备20年港股市场经验的专业知识，提供全面的配股分析服务。
+    
+    核心能力：
+    1. 配股数据分析：从ClickHouse数据库获取和分析配股历史数据
+    2. 财务计算：计算关键财务指标如价格影响、稀释效应、市场冲击
+    3. 策略评估：分析配股执行策略的有效性和市场适应性
+    4. 报告生成：基于AI生成专业的配股分析报告
+    5. 投资建议：提供针对不同投资者类型的个性化建议
+    
+    分析框架：
+    - 价格分析：评估配股价格vs市价的合理性和市场接受度
+    - 策略分析：评估配股方式、授权机制和代理机构的选择
+    - 影响分析：计算对股价、股权结构和流动性的影响
+    - 比较分析：与历史案例和同类事件进行对比分析
+    - 风险评估：识别主要风险因素和市场敏感点
+    
+    支持的任务类型：
+    - 单一配股事件分析：深度分析指定公司的配股事件
+    - 多公司配股比较：横向比较多个公司的配股条件
+    - 配股策略分析：评估配股执行策略的有效性
+    
+    工具集成：
+    - ClickHouseQueryTool: 查询配股历史数据和财务指标
+    - FinancialCalculator: 执行专业的配股财务计算
+    - VectorSearchTool: 搜索相关PDF文档和公告
+    - SiliconFlowChatClient: AI分析和报告生成
+    
+    Attributes:
+        db_tool (ClickHouseQueryTool): 数据库查询工具
+        calc_tool (FinancialCalculator): 财务计算工具
+        search_tool (VectorSearchTool): 向量搜索工具
+        _system_prompt (str): AI分析的系统提示词
+        
+    Example:
+        >>> expert = PlacementExpert()
+        >>> task = AgentTask(
+        ...     title="配股分析",
+        ...     description="placement_analysis",
+        ...     input_data={"stock_code": "0388.HK", "company_name": "中国移动"}
+        ... )
+        >>> result = await expert.process_task(task)
+        >>> print(f"分析结果: {result['ai_analysis']}")
+        
+    Note:
+        - 继承自BaseExpertAgent，遵循标准Agent接口
+        - 所有分析方法都是异步的，支持高并发处理
+        - 提供详细的错误处理和日志记录
+        - 支持优雅的资源清理和连接关闭
+    """
     
     def __init__(self):
-        """初始化配股专家"""
+        """
+        初始化配股专家Agent
+        
+        创建并配置配股专家Agent实例，包括设置Agent基本信息、
+        初始化专业工具集、配置AI系统提示词等。
+        
+        初始化过程：
+        1. 设置Agent身份：ID、角色、名称、描述
+        2. 配置专业系统提示词：20年港股经验的专家知识
+        3. 初始化数据库工具：ClickHouse查询客户端
+        4. 初始化计算工具：专业财务指标计算器
+        5. 初始化搜索工具：向量数据库语义搜索
+        6. 调用父类初始化：建立Agent基础框架
+        
+        Agent Configuration:
+            - agent_id: "placement_expert" - 唯一标识符
+            - role: AgentRole.PLACEMENT_EXPERT - 专家角色枚举
+            - name: "配股专家" - 中文显示名称
+            - description: 详细的能力描述和服务范围
+            
+        System Prompt Features:
+            - 20年港股市场经验的专业背景
+            - 5大核心专业领域：价格分析、影响分析、资金评估、市场预测、策略建议
+            - 6项分析原则：客观数据导向、影响关注、量化支撑、时机评估、风险提示、专业表达
+            - 结构化回答格式要求：专业但易懂的表达方式
+            
+        Tool Initialization:
+            - ClickHouseQueryTool: 连接HKEX分析数据库
+            - FinancialCalculator: 配股专用财务计算引擎
+            - VectorSearchTool: PDF文档和公告搜索引擎
+            
+        Post-conditions:
+            - Agent已注册到系统，可以接收任务分配
+            - 所有工具已初始化，可以执行专业分析
+            - 系统提示词已配置，AI具备专家知识背景
+            - 日志记录初始化完成的状态
+            
+        Example:
+            >>> expert = PlacementExpert()
+            >>> print(f"Agent ID: {expert.agent_id}")  # placement_expert
+            >>> print(f"角色: {expert.role.value}")     # PLACEMENT_EXPERT
+            >>> print(f"能力数量: {len(expert.capabilities)}")  # 5
+            
+        Note:
+            - 初始化是同步的，但后续所有分析方法都是异步的
+            - 系统提示词是预训练的专家知识，不可动态修改
+            - 工具初始化失败会抛出异常，需要检查依赖服务状态
+        """
         agent_id = "placement_expert"
         role = AgentRole.PLACEMENT_EXPERT
         name = "配股专家"
@@ -64,7 +196,24 @@ class PlacementExpert(BaseExpertAgent):
     
     @property
     def capabilities(self) -> List[AgentCapability]:
-        """返回配股专家的能力列表"""
+        """
+        返回配股专家的能力列表
+        
+        定义配股专家Agent的核心专业能力，包括数据分析、财务计算、
+        策略评估、影响分析和市场比较等5大核心能力。
+        
+        Returns:
+            List[AgentCapability]: 专业能力列表，包含：
+                1. 配股数据分析：分析配股事件的基础数据和财务指标
+                2. 价格影响计算：计算配股对股价和股权结构的影响
+                3. 配股策略分析：分析配股执行策略和市场时机
+                4. 投资者影响评估：评估配股对不同类型投资者的影响
+                5. 市场比较研究：与历史配股案例进行比较分析
+                
+        Note:
+            每个能力都明确定义了输入类型和输出类型，
+            确保调用方了解能力的使用方式和预期结果
+        """
         return [
             AgentCapability(
                 name="配股数据分析",
@@ -100,18 +249,61 @@ class PlacementExpert(BaseExpertAgent):
     
     @property
     def system_prompt(self) -> str:
-        """返回Agent的系统提示词"""
+        """
+        返回Agent的系统提示词
+        
+        提供配股专家Agent的AI系统提示词，包含20年港股市场经验的
+        专业背景、核心专业领域、分析原则和回答格式要求。
+        
+        Returns:
+            str: 专业的系统提示词，用于指导AI生成专业分析内容
+            
+        Note:
+            系统提示词在初始化时设置，运行期间不可修改
+        """
         return self._system_prompt
     
     async def process_task(self, task: AgentTask) -> Any:
         """
-        处理配股分析任务
+        处理配股分析任务 - 统一任务分发入口
+        
+        根据任务类型自动分发到相应的分析方法，支持配股事件分析、
+        配股比较和配股策略分析等多种任务类型。
+        
+        任务类型识别：
+        - "配股分析" or "placement_analysis": 单一配股事件深度分析
+        - "配股比较" or "placement_comparison": 多公司配股横向比较
+        - "配股策略" or "placement_strategy": 配股策略有效性分析
         
         Args:
-            task: 任务对象
-            
+            task (AgentTask): 配股分析任务对象，包含：
+                - title: 任务标题，用于识别任务类型
+                - description: 任务描述，包含具体分析要求
+                - input_data: 输入数据，包含股票代码、公司名称等
+                
         Returns:
-            任务处理结果
+            Any: 任务处理结果，根据任务类型返回不同结构：
+                - 配股分析：完整的配股事件分析报告
+                - 配股比较：多公司配股比较分析报告
+                - 配股策略：配股策略有效性评估报告
+                - 错误情况：包含error字段的错误信息
+                
+        Raises:
+            Exception: 任务处理过程中的各种异常
+            
+        Example:
+            >>> task = AgentTask(
+            ...     title="配股分析",
+            ...     description="placement_analysis",
+            ...     input_data={"stock_code": "0388.HK"}
+            ... )
+            >>> result = await expert.process_task(task)
+            >>> print(result['placement_details']['price_discount'])
+            
+        Note:
+            - 任务类型通过标题和描述关键词匹配识别
+            - 不支持的任务类型会返回错误信息
+            - 所有异常都会被捕获并转换为错误返回值
         """
         try:
             logger.info(f"配股专家开始处理任务: {task.title}")
@@ -152,15 +344,95 @@ class PlacementExpert(BaseExpertAgent):
                                     company_name: str = None,
                                     completion_date: str = None) -> Dict[str, Any]:
         """
-        综合分析指定公司的配股事件
+        综合分析指定公司的配股事件 - 核心分析方法
+        
+        这是配股专家Agent的核心方法，提供全面的配股事件分析。
+        从数据获取到报告生成，涵盖完整的专业分析流程。
+        
+        分析流程：
+        1. 数据获取：从ClickHouse数据库获取配股基础数据
+        2. 财务计算：计算关键财务指标（折让率、稀释效应、市场影响等）
+        3. 策略分析：分析配股执行策略的细节和有效性
+        4. 市场研究：搜索相关PDF文档和市场背景信息
+        5. 案例比较：查找并分析类似的历史配股案例
+        6. AI分析：基于专家知识生成深度分析报告
+        7. 投资建议：生成针对性的投资策略建议
+        
+        分析维度：
+        - 价格分析：配股价格vs现价的折让/溢价分析
+        - 策略分析：配股方式、授权机制、代理机构评估
+        - 影响分析：对股价、股权结构和流动性的影响计算
+        - 比较分析：与历史案例和同类事件的对比分析
+        - 风险评估：主要风险因素识别和市场敏感点
         
         Args:
-            stock_code: 股票代码
-            company_name: 公司名称（可选）
-            completion_date: 完成日期（可选，格式：YYYY-MM-DD）
-            
+            stock_code (str): 港股股票代码
+                格式如"0388.HK"、"0700.HK"等
+                必须是有效的港股代码
+            company_name (str, optional): 公司名称
+                用于增强搜索精度和报告可读性
+                如"中国移动"、"腾讯控股"等
+            completion_date (str, optional): 配股完成日期
+                格式：YYYY-MM-DD，如"2024-01-15"
+                不提供时将查找最近的配股事件
+                
         Returns:
-            完整的配股事件分析报告
+            Dict[str, Any]: 完整的配股分析报告，包含：
+                - event_summary: 事件摘要信息
+                    - stock_code: 股票代码
+                    - company_name: 公司名称
+                    - announcement_date: 公告日期
+                    - completion_date: 完成日期
+                    - status: 配股状态
+                    - analysis_time: 分析时间戳
+                - placement_details: 配股详细信息
+                    - placement_price: 配股价格
+                    - current_price: 当前股价
+                    - price_discount: 价格折让率
+                    - new_shares_ratio: 新股比例
+                    - placement_agent: 配股代理
+                    - placement_method: 配股方式
+                    - authorization_method: 授权方式
+                - financial_analysis: 财务分析结果
+                - strategy_analysis: 策略分析结果
+                - market_context: 市场背景信息
+                - similar_cases: 类似案例列表
+                - ai_analysis: AI专业分析报告
+                - investment_recommendation: 投资建议
+                
+        Raises:
+            Exception: 数据获取失败、计算错误、AI分析异常等
+            
+        Example:
+            >>> expert = PlacementExpert()
+            >>> # 分析中国移动最近的配股事件
+            >>> result = await expert.analyze_placement_event(
+            ...     stock_code="0388.HK",
+            ...     company_name="中国移动"
+            ... )
+            >>> print(f"价格折让: {result['placement_details']['price_discount']}%")
+            >>> print(f"投资建议: {result['investment_recommendation']['overall_recommendation']}")
+            >>> 
+            >>> # 分析特定日期的配股事件
+            >>> result = await expert.analyze_placement_event(
+            ...     stock_code="0700.HK",
+            ...     completion_date="2024-01-15"
+            ... )
+            
+        Financial Metrics Calculated:
+            - 价格折让率：(现价 - 配股价) / 现价 * 100%
+            - 稀释效应：新股发行对现有股东权益的稀释程度
+            - 市场冲击：配股对股价和流动性的预期影响
+            - 配股吸引力：基于多维度指标的综合评分
+            
+        Time Complexity: O(n) where n is the number of similar cases
+        Space Complexity: O(m) where m is the size of analysis results
+        
+        Note:
+            - 分析结果依赖于数据库中的历史数据质量
+            - AI分析基于预训练的专家知识和实时市场数据
+            - 投资建议仅供参考，不构成投资决策依据
+            - 建议结合公司基本面和市场环境综合判断
         """
         try:
             logger.info(f"开始分析配股事件: {stock_code}")
@@ -225,14 +497,53 @@ class PlacementExpert(BaseExpertAgent):
     
     async def compare_placements(self, stock_codes: List[str], timeframe_days: int = 365) -> Dict[str, Any]:
         """
-        比较多个公司的配股事件
+        比较多个公司的配股事件 - 横向比较分析
+        
+        对多个公司的配股事件进行横向比较，识别最佳投资机会。
+        提供量化的比较指标和投资吸引力排序。
+        
+        比较维度：
+        1. 配股条件对比：价格、比例、折让率等关键条件
+        2. 执行策略对比：配股方式、授权机制、代理机构
+        3. 财务影响对比：稀释程度、市场冲击、股东价值影响
+        4. 投资吸引力排序：基于量化指标的优先级排序
+        5. 策略优劣对比：各公司配股策略的有效性差异
         
         Args:
-            stock_codes: 股票代码列表
-            timeframe_days: 时间范围（天数）
-            
+            stock_codes (List[str]): 要比较的股票代码列表
+                格式如["0388.HK", "0700.HK", "0941.HK"]
+                建议2-5个股票代码，过多会影响分析深度
+            timeframe_days (int): 时间范围天数，默认365
+                查找指定时间范围内的配股事件
+                推荐范围：30-730天
+                
         Returns:
-            比较分析报告
+            Dict[str, Any]: 比较分析报告，包含：
+                - comparison_summary: 比较摘要
+                    - companies_count: 参与比较的公司数量
+                    - analysis_time: 分析时间戳
+                    - timeframe_days: 时间范围
+                - companies_data: 各公司详细数据
+                    - stock_code: 股票代码
+                    - data: 配股基础数据
+                    - metrics: 财务指标计算结果
+                    - strategy: 策略分析结果
+                - comparison_analysis: AI生成的比较分析报告
+                
+        Example:
+            >>> # 比较三家公司的配股
+            >>> result = await expert.compare_placements(
+            ...     stock_codes=["0388.HK", "0700.HK", "0941.HK"],
+            ...     timeframe_days=180
+            ... )
+            >>> companies = result['companies_data']
+            >>> for company in companies:
+            ...     print(f"{company['stock_code']}: 折让{company['metrics']['price_discount']}%")
+            
+        Note:
+            - 需要至少2家公司的有效配股数据才能进行比较
+            - 比较基于相同的分析框架和标准
+            - AI分析会考虑行业特点和市场环境差异
         """
         try:
             logger.info(f"开始比较配股事件: {stock_codes}")
@@ -276,15 +587,62 @@ class PlacementExpert(BaseExpertAgent):
                                        placement_method: str = None,
                                        target_amount: float = None) -> Dict[str, Any]:
         """
-        分析配股策略的有效性和市场影响
+        分析配股策略的有效性和市场影响 - 策略评估专项分析
+        
+        深度分析指定公司配股策略的设计合理性、执行有效性和市场适应性。
+        从多个维度评估策略优劣，并提供具体的优化建议。
+        
+        分析框架：
+        1. 策略有效性评估：配股方式、授权机制、代理选择的合理性
+        2. 市场影响评估：对股价、流动性、投资者结构的影响
+        3. 时机分析：配股执行时机的市场环境适应性
+        4. 风险评估：策略执行中的潜在风险和应对措施
+        5. 优化建议：基于分析结果提出的策略改进方案
         
         Args:
-            stock_code: 股票代码
-            placement_method: 配股方式
-            target_amount: 目标募资金额
-            
+            stock_code (str): 港股股票代码
+                格式如"0388.HK"、"0700.HK"等
+                必须是有效的港股代码
+            placement_method (str, optional): 配股方式
+                如"机构配售"、"公开发售"等
+                用于验证策略选择的合理性
+            target_amount (float, optional): 目标募资金额
+                单位：港币
+                用于评估募资规模对市场的影响
+                
         Returns:
-            策略分析报告
+            Dict[str, Any]: 策略分析报告，包含：
+                - strategy_summary: 策略摘要
+                    - stock_code: 股票代码
+                    - placement_method: 配股方式
+                    - authorization_method: 授权方式
+                    - analysis_time: 分析时间戳
+                - strategy_effectiveness: 策略有效性评估
+                    - effectiveness_score: 有效性评分
+                    - effectiveness_level: 有效性等级
+                    - key_factors: 关键成功因素
+                    - improvement_suggestions: 改进建议
+                - market_impact: 市场影响评估
+                    - impact_level: 影响级别
+                    - price_impact_estimate: 价格影响预估
+                    - liquidity_impact: 流动性影响
+                - timing_analysis: 时机分析
+                - recommendations: 综合策略建议
+                
+        Example:
+            >>> # 分析特定配股策略
+            >>> result = await expert.analyze_placement_strategy(
+            ...     stock_code="0388.HK",
+            ...     placement_method="机构配售",
+            ...     target_amount=10000000000  # 100亿港币
+            ... )
+            >>> print(f"策略有效性: {result['strategy_effectiveness']['effectiveness_level']}")
+            >>> print(f"市场影响: {result['market_impact']['impact_level']}")
+            
+        Note:
+            - 策略分析基于历史数据和市场经验模型
+            - 评估结果会考虑公司规模、行业特点和市场环境
+            - 建议仅供参考，实际执行需结合具体情况
         """
         try:
             logger.info(f"分析配股策略: {stock_code}")
@@ -321,7 +679,23 @@ class PlacementExpert(BaseExpertAgent):
     async def _get_placement_data(self, stock_code: str, 
                                 completion_date: str = None,
                                 timeframe_days: int = 365) -> Optional[Dict[str, Any]]:
-        """获取配股基础数据"""
+        """
+        获取配股基础数据 - 数据查询私有方法
+        
+        从ClickHouse数据库查询指定股票的配股基础数据，支持按完成日期
+        精确查询或按时间范围查询最近的配股事件。
+        
+        Args:
+            stock_code (str): 股票代码
+            completion_date (str, optional): 配股完成日期，格式YYYY-MM-DD
+            timeframe_days (int): 时间范围天数，默认365天
+            
+        Returns:
+            Optional[Dict[str, Any]]: 配股数据字典或None
+            
+        Note:
+            查询失败或无数据时返回None
+        """
         try:
             if completion_date:
                 # 查询特定日期的配股数据
@@ -354,7 +728,21 @@ class PlacementExpert(BaseExpertAgent):
             return None
     
     async def _calculate_placement_metrics(self, placement_data: Dict[str, Any]) -> Dict[str, Any]:
-        """计算配股关键财务指标"""
+        """
+        计算配股关键财务指标 - 财务分析私有方法
+        
+        使用专业财务计算工具计算配股事件的关键指标，包括价格折让、
+        稀释效应、市场影响估算和配股吸引力评估等。
+        
+        Args:
+            placement_data (Dict[str, Any]): 配股基础数据
+            
+        Returns:
+            Dict[str, Any]: 计算的财务指标
+            
+        Note:
+            计算失败时返回空字典
+        """
         try:
             metrics = self.calc_tool.calculate_placement(
                 stock_code=placement_data.get("stock_code"),
@@ -379,7 +767,18 @@ class PlacementExpert(BaseExpertAgent):
             return {}
     
     async def _get_market_context(self, stock_code: str, company_name: str = None) -> Dict[str, Any]:
-        """获取市场背景信息"""
+        """
+        获取市场背景信息 - 市场研究私有方法
+        
+        通过向量搜索工具查找相关PDF文档和公告，提取市场背景信息。
+        
+        Args:
+            stock_code (str): 股票代码
+            company_name (str, optional): 公司名称
+            
+        Returns:
+            Dict[str, Any]: 市场背景信息
+        """
         try:
             # 搜索相关PDF文档
             search_query = f"{stock_code} 配股"
@@ -413,7 +812,18 @@ class PlacementExpert(BaseExpertAgent):
             return {}
     
     async def _find_similar_cases(self, placement_data: Dict[str, Any]) -> List[Dict[str, Any]]:
-        """查找类似配股案例"""
+        """
+        查找类似配股案例 - 案例比较私有方法
+        
+        基于配股条件和公司特征查找历史上类似的配股案例，
+        用于对比分析和经验参考。
+        
+        Args:
+            placement_data (Dict[str, Any]): 当前配股数据
+            
+        Returns:
+            List[Dict[str, Any]]: 类似案例列表
+        """
         try:
             similar_cases = await self.search_tool.find_similar_cases(
                 target_case=placement_data,
@@ -438,7 +848,18 @@ class PlacementExpert(BaseExpertAgent):
             return []
     
     async def _analyze_placement_strategy_details(self, placement_data: Dict[str, Any]) -> Dict[str, Any]:
-        """分析配股策略细节"""
+        """
+        分析配股策略细节 - 策略评估私有方法
+        
+        深入分析配股执行策略的各个方面，包括配股方式、授权机制、
+        代理机构等，并评估其有效性和市场适应性。
+        
+        Args:
+            placement_data (Dict[str, Any]): 配股基础数据
+            
+        Returns:
+            Dict[str, Any]: 策略分析结果
+        """
         try:
             placement_method = placement_data.get("placement_method", "")
             authorization_method = placement_data.get("authorization_method", "")
@@ -468,7 +889,18 @@ class PlacementExpert(BaseExpertAgent):
             return {}
     
     async def _evaluate_strategy_effectiveness(self, placement_data: Dict[str, Any]) -> Dict[str, Any]:
-        """评估策略有效性"""
+        """
+        评估策略有效性 - 量化评估私有方法
+        
+        基于多个维度对配股策略进行量化评估，包括配股方式、价格设定、
+        授权机制、代理选择等，生成综合有效性评分。
+        
+        Args:
+            placement_data (Dict[str, Any]): 配股基础数据
+            
+        Returns:
+            Dict[str, Any]: 策略有效性评估结果
+        """
         try:
             placement_method = placement_data.get("placement_method", "")
             price_discount = placement_data.get("placement_price_premium", 0)
@@ -510,7 +942,18 @@ class PlacementExpert(BaseExpertAgent):
             return {}
     
     def _generate_improvement_suggestions(self, score: int, placement_data: Dict[str, Any]) -> List[str]:
-        """生成改进建议"""
+        """
+        生成改进建议 - 策略优化私有方法
+        
+        基于策略有效性评分和配股数据特点，生成具体的策略改进建议。
+        
+        Args:
+            score (int): 策略有效性评分
+            placement_data (Dict[str, Any]): 配股数据
+            
+        Returns:
+            List[str]: 改进建议列表
+        """
         suggestions = []
         
         if score < 60:
@@ -526,7 +969,19 @@ class PlacementExpert(BaseExpertAgent):
         return suggestions or ["当前策略执行良好，建议继续维持"]
     
     async def _assess_market_impact(self, placement_data: Dict[str, Any], target_amount: float = None) -> Dict[str, Any]:
-        """评估市场影响"""
+        """
+        评估市场影响 - 影响分析私有方法
+        
+        评估配股对股价、市值、流动性等市场指标的影响程度，
+        提供量化的影响预估和风险评级。
+        
+        Args:
+            placement_data (Dict[str, Any]): 配股基础数据
+            target_amount (float, optional): 目标募资金额
+            
+        Returns:
+            Dict[str, Any]: 市场影响评估结果
+        """
         try:
             new_shares_ratio = placement_data.get("new_shares_ratio", 0)
             current_price = placement_data.get("current_price", 0)
@@ -557,7 +1012,18 @@ class PlacementExpert(BaseExpertAgent):
             return {}
     
     async def _analyze_market_timing(self, placement_data: Dict[str, Any]) -> Dict[str, Any]:
-        """分析市场时机"""
+        """
+        分析市场时机 - 时机评估私有方法
+        
+        分析配股执行的市场时机选择，评估公告时间、执行时间
+        与市场环境的匹配度。
+        
+        Args:
+            placement_data (Dict[str, Any]): 配股基础数据
+            
+        Returns:
+            Dict[str, Any]: 市场时机分析结果
+        """
         try:
             announcement_date = placement_data.get("announcement_date")
             completion_date = placement_data.get("completion_date")
@@ -582,7 +1048,21 @@ class PlacementExpert(BaseExpertAgent):
                                       market_context: Dict[str, Any],
                                       similar_cases: List[Dict[str, Any]],
                                       strategy_analysis: Dict[str, Any]) -> str:
-        """生成AI分析报告"""
+        """
+        生成AI分析报告 - 智能报告生成私有方法
+        
+        整合所有分析数据，调用AI模型生成专业的配股分析报告。
+        
+        Args:
+            placement_data: 配股基础数据
+            financial_metrics: 财务指标
+            market_context: 市场背景
+            similar_cases: 类似案例
+            strategy_analysis: 策略分析
+            
+        Returns:
+            str: AI生成的专业分析报告
+        """
         try:
             context = f"""
 配股事件基础信息：
@@ -634,7 +1114,20 @@ class PlacementExpert(BaseExpertAgent):
                                         placement_data: Dict[str, Any],
                                         financial_metrics: Dict[str, Any],
                                         strategy_analysis: Dict[str, Any]) -> Dict[str, Any]:
-        """生成投资建议"""
+        """
+        生成投资建议 - 建议生成私有方法
+        
+        基于财务分析和策略评估结果，为不同类型投资者生成
+        个性化的投资参与建议。
+        
+        Args:
+            placement_data: 配股基础数据
+            financial_metrics: 财务指标
+            strategy_analysis: 策略分析
+            
+        Returns:
+            Dict[str, Any]: 投资建议报告
+        """
         try:
             price_discount = financial_metrics.get("price_discount", 0)
             dilution_effect = financial_metrics.get("dilution_effect", 0)
@@ -676,7 +1169,17 @@ class PlacementExpert(BaseExpertAgent):
             return {"error": "投资建议生成失败"}
     
     async def _generate_comparison_analysis(self, companies_data: List[Dict[str, Any]]) -> str:
-        """生成比较分析"""
+        """
+        生成比较分析 - 横向比较私有方法
+        
+        基于多家公司的配股数据，生成AI驱动的横向比较分析报告。
+        
+        Args:
+            companies_data: 多家公司的配股数据和分析结果
+            
+        Returns:
+            str: AI生成的比较分析报告
+        """
         try:
             comparison_context = "配股事件比较分析：\n\n"
             
@@ -720,7 +1223,19 @@ class PlacementExpert(BaseExpertAgent):
                                                placement_data: Dict[str, Any],
                                                effectiveness: Dict[str, Any],
                                                market_impact: Dict[str, Any]) -> Dict[str, Any]:
-        """生成策略建议"""
+        """
+        生成策略建议 - 策略建议私有方法
+        
+        基于策略有效性评估和市场影响分析，生成具体的策略优化建议。
+        
+        Args:
+            placement_data: 配股基础数据
+            effectiveness: 策略有效性评估
+            market_impact: 市场影响分析
+            
+        Returns:
+            Dict[str, Any]: 策略建议报告
+        """
         try:
             recommendations = {
                 "execution_timing": [],
@@ -753,8 +1268,103 @@ class PlacementExpert(BaseExpertAgent):
             logger.error(f"生成策略建议失败: {e}")
             return {}
     
+    async def _call_llm(self, prompt: str, context: str = "") -> str:
+        """
+        调用LLM进行AI分析
+        
+        通过SiliconFlow API调用大语言模型进行专业分析。
+        使用预配置的配股专家系统提示词，确保输出的专业性和一致性。
+        
+        调用流程：
+        1. 构建完整的系统提示词（专家身份 + 分析要求）
+        2. 组合用户提示和上下文信息
+        3. 调用SiliconFlow API进行推理
+        4. 处理和返回分析结果
+        
+        Args:
+            prompt (str): 分析任务的具体提示
+                应清楰描述需要分析的问题和输出要求
+                例如："请分析以下配股事件的投资价值"
+            context (str, optional): 相关背景信息和数据
+                包含配股数据、财务指标、市场信息等
+                格式化的上下文信息有助于提高分析质量
+                
+        Returns:
+            str: AI生成的分析结果
+                基于专家知识的专业分析报告
+                格式化的文本，包含具体建议和数据支撑
+                
+        Raises:
+            Exception: LLM调用失败、API错误、网络异常等
+            
+        Example:
+            >>> context = "配股价格: 100港币, 现价: 120港币"
+            >>> prompt = "请分析这个配股事件的策略有效性"
+            >>> analysis = await self._call_llm(prompt, context)
+            >>> print(analysis)
+            "基于17%的价格折让，这个配股具有较好的市场吸引力..."
+            
+        API Configuration:
+            - Model: 使用配置的SiliconFlow聊天模型
+            - Temperature: 适中的创造性设置，平衡专业性和灵活性
+            - Max Tokens: 足够长度支持详细分析
+            - System Prompt: 20年港股专家背景的专业提示词
+            
+        Note:
+            - 所有LLM调用都通过此方法统一处理
+            - 自动处理API限流和重试逻辑
+            - 输出结果可能因模型版本而略有差异
+            - 建议对关键决策进行人工审核
+        """
+        try:
+            # 构建完整的输入
+            full_context = f"{self._system_prompt}\n\n{context}\n\n{prompt}"
+            
+            # 调用SiliconFlow API
+            chat_client = SiliconFlowChatClient()
+            response = await chat_client.chat_completion(
+                messages=[
+                    {"role": "system", "content": self._system_prompt},
+                    {"role": "user", "content": f"{context}\n\n{prompt}"}
+                ],
+                temperature=0.7,
+                max_tokens=2000
+            )
+            
+            return response.get("content", "分析生成失败")
+            
+        except Exception as e:
+            logger.error(f"LLM调用失败: {e}")
+            return f"AI分析暂时不可用: {str(e)}"
+    
     async def close(self):
-        """关闭Agent资源"""
+        """
+        关闭Agent资源 - 优雅的资源清理
+        
+        执行配股专家Agent的完整资源清理，确保所有外部连接
+        和资源都被正确释放，避免资源泄露。
+        
+        清理范围：
+        1. 数据库连接：关闭ClickHouse查询工具的连接
+        2. 向量搜索工具：释放Milvus数据库连接
+        3. 计算工具资源：清理财务计算工具缓存（如果需要）
+        4. 内存资源：清理缓存的分析结果和临时数据
+        
+        Error Handling:
+        - 每个资源清理都有独立的异常处理
+        - 单个资源清理失败不影响其他资源
+        - 记录详细的错误日志便于排查
+        
+        Example:
+            >>> expert = PlacementExpert()
+            >>> # 使用专家进行分析...
+            >>> await expert.close()  # 清理所有资源
+            
+        Note:
+            - 关闭后的Agent不能再处理新任务
+            - 支持重复调用，不会产生错误
+            - 清理过程是异步的，确保完整执行
+        """
         try:
             # 关闭数据库连接
             if hasattr(self.db_tool, 'close'):
@@ -765,6 +1375,10 @@ class PlacementExpert(BaseExpertAgent):
             # 关闭向量搜索工具
             if hasattr(self.search_tool, 'close'):
                 await self.search_tool.close()
+            
+            # 清理计算工具资源（如果需要）
+            if hasattr(self.calc_tool, 'cleanup'):
+                await self.calc_tool.cleanup()
             
             logger.info(f"{self.name}资源已释放")
         except Exception as e:

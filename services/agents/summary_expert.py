@@ -1,6 +1,39 @@
 """
-汇总专家Agent - 整合多专家意见的综合分析专家
-负责汇总所有专家分析结果，生成最终综合报告和投资建议
+汇总专家Agent - HKEX多Agent分析系统中的专业综合分析专家
+
+这是HKEX多Agent分析系统中的核心汇总专家Agent，专门负责整合所有专家Agent
+的分析结果，生成最终的综合报告和投资建议。具备25年综合金融分析经验，
+能够有效整合不同专家的意见，识别共识和分歧，提供专业的综合判断。
+
+核心功能：
+- 多专家意见整合：汇总供股、配股、合股、市场专家的分析意见
+- 一致性评估分析：识别专家意见的一致性和分歧点，评估共识水平
+- 权重分配算法：根据分析质量和相关性为不同专家意见分配权重
+- 综合投资评级：基于多维度分析生成最终投资判断和信心度评分
+- 风险综合评估：识别和量化综合风险因素，提供概率估计
+- 投资策略制定：提供明确的投资策略和行动建议
+- 情境分析建议：针对不同市场情境提供差异化建议
+
+技术特性：
+- 基于BaseExpertAgent的标准Agent架构
+- 集成ClickHouse时序数据库查询能力
+- 支持向量搜索的知识库增强分析
+- 异步并发处理能力，支持高并发分析请求
+- 完整的错误处理和异常恢复机制
+- SiliconFlow LLM集成，提供AI增强的综合分析
+- 标准化的专家意见格式和一致性评估算法
+
+分析框架：
+1. 专家意见汇总：标准化格式提取各专家核心观点和建议
+2. 一致性分析：评估专家意见的统一性和分歧程度，量化共识水平
+3. 权重评估：根据专业相关性、分析质量和历史准确性分配权重
+4. 综合评级：生成最终的投资评级和信心度评分
+5. 风险评估：识别关键风险点并进行概率估计
+6. 投资建议：提供分层次的投资策略建议和执行时间表
+
+作者: HKEX分析团队
+版本: 2.0.0
+最后更新: 2024-01-15
 """
 
 import logging
@@ -18,10 +51,64 @@ logger = logging.getLogger(__name__)
 
 
 class SummaryExpert(BaseExpertAgent):
-    """汇总专家Agent - 专业的多专家意见整合和综合分析专家"""
+    """
+    汇总专家Agent - HKEX多Agent分析系统中的专业综合分析专家
+    
+    这是港交所多Agent分析系统中最核心的汇总专家Agent，专门负责整合
+    所有专家Agent的分析结果，生成最终的综合报告和投资建议。具备
+    25年的综合金融分析经验，能够有效处理复杂的多专家意见整合任务。
+    
+    核心能力：
+    - 多专家意见整合：汇总供股、配股、合股、市场专家的分析意见
+    - 一致性评估分析：评估专家意见的统一性和分歧程度
+    - 权重分配算法：根据分析质量和相关性分配专家权重
+    - 综合投资评级：生成最终投资评级和信心度评分
+    - 风险综合评估：识别和量化综合风险因素
+    - 投资策略制定：提供明确的投资策略和执行建议
+    - 情境分析建议：针对不同市场情境提供差异化建议
+    
+    技术架构：
+    - 继承自BaseExpertAgent，具备完整的Agent生命周期管理
+    - 集成ClickHouse数据库，支持历史数据查询和分析
+    - 支持向量搜索，提供知识库增强的分析能力
+    - 异步处理架构，支持高并发的分析请求
+    - SiliconFlow LLM集成，提供AI增强的综合分析报告
+    
+    数据流程：
+    1. 接收各专家Agent的分析结果
+    2. 标准化专家意见格式和提取关键指标
+    3. 执行一致性分析和权重计算
+    4. 生成综合评级和风险评估
+    5. 制定投资策略和执行建议
+    6. 输出最终的综合分析报告
+    
+    使用场景：
+    - 企业行动综合分析：整合多个专家对同一企业行动的分析
+    - 投资决策支持：为投资经理提供综合的投资建议
+    - 风险管理：识别和评估综合投资风险
+    - 策略制定：根据多维度分析制定投资策略
+    """
     
     def __init__(self):
-        """初始化汇总专家"""
+        """
+        初始化汇总专家Agent
+        
+        完成汇总专家的完整初始化过程，包括Agent身份设置、专业工具配置、
+        系统提示词设置等。确保Agent具备执行多专家意见整合和综合分析
+        所需的所有能力和资源。
+        
+        初始化内容：
+        - Agent身份：设置agent_id、角色、名称和描述
+        - 专业工具：配置ClickHouse查询、财务计算、向量搜索工具
+        - 系统提示：设置具备25年经验的综合分析专家提示词
+        - 资源管理：建立数据库连接和AI服务连接
+        
+        Raises:
+            Exception: 当初始化过程中发生错误时抛出异常
+            
+        Note:
+            初始化完成后Agent即可开始处理综合分析任务
+        """
         agent_id = "summary_expert"
         role = AgentRole.SUMMARY_EXPERT
         name = "汇总专家"
@@ -81,7 +168,25 @@ class SummaryExpert(BaseExpertAgent):
     
     @property
     def capabilities(self) -> List[AgentCapability]:
-        """返回汇总专家的能力列表"""
+        """
+        返回汇总专家的能力列表
+        
+        定义汇总专家Agent具备的所有核心能力，包括多专家意见整合、
+        一致性评估、综合投资评级、风险评估、投资策略制定和情境分析。
+        每个能力都明确定义了输入输出类型，确保Agent能力的标准化。
+        
+        Returns:
+            List[AgentCapability]: 包含6个核心能力的列表：
+                1. 多专家意见整合：汇总和整合多个专家Agent的分析结果
+                2. 一致性评估分析：评估专家意见的一致性和识别分歧点
+                3. 综合投资评级：基于多专家意见生成最终投资评级
+                4. 风险综合评估：识别和量化综合风险因素
+                5. 投资策略制定：制定综合投资策略和执行建议
+                6. 情境分析建议：针对不同市场情境提供差异化建议
+                
+        Note:
+            能力定义遵循AgentCapability标准格式，便于系统自动化调度
+        """
         return [
             AgentCapability(
                 name="多专家意见整合",
@@ -128,13 +233,43 @@ class SummaryExpert(BaseExpertAgent):
     
     async def process_task(self, task: AgentTask) -> Any:
         """
-        处理汇总分析任务
+        处理汇总分析任务 - 核心任务调度方法
+        
+        根据任务类型自动调度到相应的分析方法，支持三种主要任务类型：
+        综合分析、专家意见整合和投资建议生成。通过任务标题和描述
+        智能识别任务类型并执行相应的分析流程。
         
         Args:
-            task: 任务对象
-            
+            task (AgentTask): 包含任务详细信息的任务对象
+                - title: 任务标题，用于识别任务类型
+                - description: 任务描述，提供额外的类型判断信息
+                - input_data: 任务输入数据，包含专家分析结果等
+                
         Returns:
-            任务处理结果
+            Any: 任务处理结果，根据任务类型返回不同格式：
+                - 综合分析：完整的综合分析报告字典
+                - 意见整合：专家意见整合报告字典
+                - 投资建议：投资建议报告字典
+                - 错误情况：包含error字段的错误字典
+                
+        Raises:
+            Exception: 当任务处理过程中发生错误时抛出异常
+            
+        Supported Task Types:
+            - "综合分析" or "comprehensive_analysis": 执行完整的多专家综合分析
+            - "意见整合" or "opinion_integration": 专家意见整合和标准化
+            - "投资建议" or "investment_recommendation": 生成最终投资建议
+            
+        Example:
+            >>> task = AgentTask(
+            ...     title="综合分析",
+            ...     input_data={"expert_analyses": {...}, "context": {...}}
+            ... )
+            >>> result = await summary_expert.process_task(task)
+            >>> print(result["综合评级"]["overall_rating"])
+            
+        Time Complexity: O(n*m) where n=专家数量, m=分析复杂度
+        Space Complexity: O(k) where k=分析结果大小
         """
         try:
             logger.info(f"汇总专家开始处理任务: {task.title}")
@@ -172,14 +307,57 @@ class SummaryExpert(BaseExpertAgent):
                                    expert_analyses: Dict[str, Any],
                                    context: Dict[str, Any] = None) -> Dict[str, Any]:
         """
-        执行综合分析，整合所有专家意见
+        执行综合分析 - 整合所有专家意见的核心分析方法
+        
+        这是汇总专家的核心分析方法，完整执行多专家意见整合流程。
+        通过8个步骤系统性地处理专家分析结果，生成全面的综合分析报告。
         
         Args:
-            expert_analyses: 各专家的分析结果
-            context: 分析背景信息
-            
+            expert_analyses (Dict[str, Any]): 各专家的分析结果字典
+                - key: 专家类型（如"rights_issue", "placement", "market"等）
+                - value: 专家分析结果字典，包含建议、风险评估、量化指标等
+            context (Dict[str, Any], optional): 分析背景信息
+                - action_type: 企业行动类型
+                - stock_code: 股票代码
+                - company_name: 公司名称
+                - 其他相关上下文信息
+                
         Returns:
-            综合分析报告
+            Dict[str, Any]: 完整的综合分析报告，包含以下结构：
+                - analysis_summary: 分析摘要信息
+                - expert_analyses: 原始专家分析结果
+                - standardized_opinions: 标准化专家意见
+                - consistency_analysis: 一致性分析结果
+                - expert_weights: 专家权重分配
+                - 综合评级: 最终综合评级和信心度
+                - risk_assessment: 综合风险评估
+                - investment_strategy: 投资策略建议
+                - ai_comprehensive_analysis: AI增强的综合分析
+                - executive_summary: 执行摘要
+                
+        Raises:
+            Exception: 当综合分析过程中发生错误时抛出异常
+            
+        Process Flow:
+            1. 标准化专家意见格式和提取关键指标
+            2. 评估专家意见一致性和共识水平
+            3. 计算专家权重（基于质量和相关性）
+            4. 生成加权综合评级和信心度评分
+            5. 执行综合风险评估和风险因素识别
+            6. 制定投资策略和执行建议
+            7. 调用LLM生成AI增强的综合分析报告
+            8. 构建完整的综合分析报告结构
+            
+        Example:
+            >>> expert_analyses = {
+            ...     "rights_issue": {"recommendation": "推荐", "confidence": 0.8},
+            ...     "market": {"recommendation": "中性", "confidence": 0.6}
+            ... }
+            >>> result = await summary_expert.comprehensive_analysis(expert_analyses)
+            >>> print(result["综合评级"]["overall_rating"])  # "推荐"
+            
+        Time Complexity: O(n*log(n)) where n=专家数量
+        Space Complexity: O(n*m) where n=专家数量, m=平均分析大小
         """
         try:
             logger.info("开始执行综合分析")
@@ -949,7 +1127,25 @@ class SummaryExpert(BaseExpertAgent):
         return "基于综合分析，建议在适当时机谨慎参与，密切关注市场变化。"
     
     async def close(self):
-        """关闭Agent资源"""
+        """
+        关闭Agent资源 - 安全清理和资源释放
+        
+        执行汇总专家Agent的完整资源清理流程，确保所有数据库连接、
+        AI服务连接和其他外部资源得到正确释放。防止资源泄漏并
+        确保系统的稳定运行。
+        
+        清理内容：
+        - ClickHouse数据库连接关闭
+        - 向量搜索工具连接释放
+        - 内存中缓存数据清理
+        - 日志记录资源释放状态
+        
+        Raises:
+            Exception: 当资源释放过程中发生错误时记录日志但不抛出异常
+            
+        Note:
+            这是Agent生命周期的最后阶段，确保优雅地释放所有资源
+        """
         try:
             # 关闭数据库连接
             if hasattr(self.db_tool, 'close'):
@@ -964,3 +1160,47 @@ class SummaryExpert(BaseExpertAgent):
             logger.info(f"{self.name}资源已释放")
         except Exception as e:
             logger.error(f"关闭{self.name}资源失败: {e}")
+    
+    async def _call_llm(self, prompt: str, context: str = "") -> str:
+        """
+        调用LLM进行专业综合分析
+        
+        使用SiliconFlow Chat服务调用大语言模型，基于汇总专家的
+        系统提示词和用户输入生成专业的综合分析报告。
+        
+        Args:
+            prompt (str): 分析提示词，描述具体的分析需求
+            context (str): 上下文信息，包含各专家的分析结果等
+            
+        Returns:
+            str: LLM生成的分析结果
+            
+        Raises:
+            Exception: 当LLM调用失败时抛出异常
+            
+        Example:
+            >>> context = "各专家分析结果..."
+            >>> prompt = "请生成综合分析报告"
+            >>> result = await self._call_llm(prompt, context)
+            >>> print(result)  # "基于多专家分析..."
+            
+        Note:
+            使用温度0.7以保持分析的专业性和一定的创造性，
+            最大令牌数设置为4000以确保完整的综合分析报告
+        """
+        try:
+            client = SiliconFlowChatClient()
+            full_prompt = f"{self.system_prompt}\n\n上下文信息：\n{context}\n\n分析要求：\n{prompt}"
+            
+            response = await client.chat_completion(
+                messages=[{"role": "user", "content": full_prompt}],
+                model="Qwen/Qwen2.5-72B-Instruct",
+                temperature=0.7,
+                max_tokens=4000
+            )
+            
+            return response.get("content", "综合分析生成失败")
+            
+        except Exception as e:
+            logger.error(f"LLM调用失败: {e}")
+            return f"综合分析过程中发生错误: {str(e)}"

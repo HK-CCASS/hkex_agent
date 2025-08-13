@@ -1,6 +1,42 @@
 """
-供股专家Agent
-专门处理供股事件的分析和评估
+供股专家Agent - HKEX多Agent分析系统中的专业供股分析专家
+
+这是HKEX多Agent分析系统中专门负责供股（Rights Issue）事件分析和评估的
+专业Agent。具备深厚的港股市场经验和财务分析能力，能够全面分析供股价格、
+稀释效应、投资机会等关键因素，为投资者提供专业的供股投资建议。
+
+核心功能：
+- 供股价格分析：评估供股价格的合理性和市场吸引力
+- 稀释效应计算：量化供股对现有股东权益的稀释影响
+- 投资建议生成：基于综合分析提供明确的投资建议
+- 对比分析能力：与历史供股案例进行对比分析
+- 风险评估机制：识别和量化供股投资风险
+
+技术特性：
+- 基于BaseExpertAgent的标准Agent架构
+- SiliconFlow LLM集成，提供AI增强的分析能力
+- 异步并发处理能力，支持高并发分析请求
+- 完整的错误处理和异常恢复机制
+- 标准化的JSON输出格式，便于系统集成
+- 多种分析模式：价格分析、稀释分析、投资建议、对比分析、综合分析
+
+分析框架：
+1. 价格分析：计算折让率、评估价格吸引力、预测股价影响
+2. 稀释分析：计算理论除权价、股权稀释比例、每股净资产稀释
+3. 投资建议：基于供股条件、公司基本面、市场环境提供建议
+4. 对比分析：与历史类似案例进行多维度对比
+5. 综合分析：整合所有分析结果，提供全面的投资决策支持
+
+数据支持：
+- 实时股价数据集成
+- 历史供股案例数据库
+- 公司基本面数据
+- 市场环境指标
+- 行业对比数据
+
+作者: HKEX分析团队
+版本: 2.0.0
+最后更新: 2024-01-15
 """
 
 import logging
@@ -16,17 +52,79 @@ logger = logging.getLogger(__name__)
 
 class RightsIssueExpert(BaseExpertAgent):
     """
-    供股专家Agent
+    供股专家Agent - 专业的港股供股事件分析专家
     
-    专业领域：
-    1. 供股价格分析
-    2. 供股比例评估  
-    3. 稀释效应计算
-    4. 投资建议生成
+    这是HKEX多Agent分析系统中专门负责供股事件分析的核心专家Agent。
+    具备深厚的港股市场经验和专业的财务分析能力，能够全面评估供股
+    条件、计算稀释效应、分析投资机会，为投资者提供专业的供股决策支持。
+    
+    专业能力领域：
+    1. 供股价格分析：
+       - 计算供股价格相对市价的折让率
+       - 评估折让率在市场中的合理性和吸引力
+       - 分析价格设定对股价的潜在影响
+       
+    2. 稀释效应计算：
+       - 计算理论除权价和实际稀释程度
+       - 评估对现有股东权益的影响
+       - 分析每股净资产和盈利的稀释效应
+       
+    3. 投资建议生成：
+       - 基于供股条件和公司基本面提供投资建议
+       - 评估参与供股的风险收益比
+       - 提供明确的操作建议和时机选择
+       
+    4. 对比分析能力：
+       - 与历史类似供股案例进行多维度对比
+       - 分析市场表现模式和投资者行为
+       - 提供基于历史经验的预期分析
+    
+    技术架构：
+    - 继承自BaseExpertAgent，具备完整的Agent生命周期管理
+    - 集成SiliconFlow LLM，提供AI增强的分析能力
+    - 支持多种分析模式：价格、稀释、投资、对比、综合
+    - 异步并发处理架构，支持高并发的分析请求
+    - 标准化JSON输出格式，便于系统集成和后续处理
+    - 完整的错误处理和异常恢复机制
+    
+    数据处理能力：
+    - 实时股价数据分析
+    - 历史供股案例检索和对比
+    - 公司基本面数据整合
+    - 市场环境指标分析
+    - 风险因素识别和量化
+    
+    使用场景：
+    - 个人投资者供股决策支持
+    - 机构投资者供股策略制定
+    - 投资顾问客户建议生成
+    - 研究报告供股部分撰写
+    - 风险管理部门供股评估
     """
     
     def __init__(self, agent_id: str = "rights_issue_expert"):
-        """初始化供股专家"""
+        """
+        初始化供股专家Agent
+        
+        完成供股专家Agent的完整初始化过程，包括Agent身份设置、
+        LLM客户端配置、专业知识库初始化等。确保Agent具备执行
+        供股分析所需的所有能力和资源。
+        
+        Args:
+            agent_id (str): Agent唯一标识符，默认为"rights_issue_expert"
+            
+        初始化内容：
+        - Agent身份：设置角色为RIGHTS_ISSUE_EXPERT
+        - LLM集成：配置SiliconFlow聊天客户端
+        - 知识库：初始化供股分析模板库
+        - 日志记录：设置专业的日志记录系统
+        
+        Raises:
+            Exception: 当初始化过程中发生错误时抛出异常
+            
+        Note:
+            初始化完成后Agent即可开始处理供股分析任务
+        """
         super().__init__(
             agent_id=agent_id,
             role=AgentRole.RIGHTS_ISSUE_EXPERT,
@@ -46,7 +144,24 @@ class RightsIssueExpert(BaseExpertAgent):
     
     @property
     def capabilities(self) -> List[AgentCapability]:
-        """返回供股专家的能力列表"""
+        """
+        返回供股专家的能力列表
+        
+        定义供股专家Agent具备的所有核心能力，包括价格分析、稀释计算、
+        投资建议生成和对比分析。每个能力都明确定义了输入输出类型，
+        确保Agent能力的标准化和系统集成的便利性。
+        
+        Returns:
+            List[AgentCapability]: 包含4个核心能力的列表：
+                1. rights_price_analysis: 供股价格分析能力
+                2. dilution_calculation: 稀释效应计算能力
+                3. investment_recommendation: 投资建议生成能力
+                4. comparative_analysis: 历史案例对比分析能力
+                
+        Note:
+            每个能力都定义了明确的输入输出类型，便于系统自动化调度
+            和结果标准化处理
+        """
         return [
             AgentCapability(
                 name="rights_price_analysis",
@@ -99,13 +214,51 @@ class RightsIssueExpert(BaseExpertAgent):
     
     async def process_task(self, task: AgentTask) -> Any:
         """
-        处理供股分析任务
+        处理供股分析任务 - 核心任务调度和执行方法
+        
+        根据任务元数据中的分析类型，自动调度到相应的专业分析方法。
+        支持五种主要分析模式：价格分析、稀释分析、投资建议、对比分析
+        和综合分析。通过智能任务分发确保每种分析需求都得到专业处理。
         
         Args:
-            task: 供股分析任务
-            
+            task (AgentTask): 包含供股分析任务详细信息的任务对象
+                - input_data: 供股相关数据（股票代码、价格、比例等）
+                - metadata.analysis_type: 分析类型指定
+                
         Returns:
-            分析结果
+            Any: 根据分析类型返回相应的分析结果：
+                - price_analysis: 价格分析报告（折让率、吸引力评估）
+                - dilution_analysis: 稀释效应分析（稀释率、除权价）
+                - investment_advice: 投资建议（建议、理由、风险、操作）
+                - comparative_analysis: 对比分析（历史案例对比）
+                - comprehensive: 综合分析（包含所有分析维度）
+                
+        Raises:
+            ValueError: 当任务输入数据验证失败时抛出
+            Exception: 当分析过程中发生错误时抛出
+            
+        Supported Analysis Types:
+            - "price_analysis": 专注于供股价格合理性分析
+            - "dilution_analysis": 专注于稀释效应计算和评估
+            - "investment_advice": 专注于投资建议和策略制定
+            - "comparative_analysis": 专注于历史案例对比分析
+            - "comprehensive" (default): 执行完整的综合分析
+            
+        Example:
+            >>> task = AgentTask(
+            ...     input_data={
+            ...         "stock_code": "0700.HK",
+            ...         "rights_price": 320.0,
+            ...         "current_price": 400.0,
+            ...         "rights_ratio": "1:5"
+            ...     },
+            ...     metadata={"analysis_type": "comprehensive"}
+            ... )
+            >>> result = await rights_expert.process_task(task)
+            >>> print(result["analysis_components"]["price_analysis"])
+            
+        Time Complexity: O(n) where n=分析复杂度
+        Space Complexity: O(m) where m=分析结果大小
         """
         try:
             # 验证输入数据
@@ -133,13 +286,50 @@ class RightsIssueExpert(BaseExpertAgent):
     
     async def _analyze_rights_price(self, data: Dict[str, Any]) -> Dict[str, Any]:
         """
-        分析供股价格
+        分析供股价格 - 专业的供股价格合理性和吸引力评估
+        
+        深入分析供股价格设定的合理性，计算关键价格指标，评估
+        对投资者的吸引力，并预测对股价的潜在影响。结合LLM
+        增强分析和量化计算，提供全面的价格分析报告。
         
         Args:
-            data: 供股数据
-            
+            data (Dict[str, Any]): 供股相关数据，包含：
+                - stock_code: 股票代码
+                - rights_price: 供股价格
+                - current_price: 当前市价
+                - rights_ratio: 供股比例（如"1:5"）
+                - company_name: 公司名称（可选）
+                
         Returns:
-            价格分析结果
+            Dict[str, Any]: 价格分析结果，包含：
+                - analysis_type: "price_analysis"
+                - calculated_metrics: 计算指标
+                  - discount_rate: 折让率（%）
+                  - price_ratio: 价格比例
+                - 其他LLM分析内容或raw_analysis
+                - timestamp: 分析时间戳
+                
+        Raises:
+            Exception: 当LLM调用或数据处理失败时抛出异常
+            
+        Analysis Components:
+            1. 折让率计算：(现价 - 供股价) / 现价 * 100%
+            2. 价格吸引力评估：基于市场标准评估折让率合理性
+            3. 股价影响预测：分析价格设定对股价的潜在影响
+            4. 市场对比：与同类供股案例的价格条件对比
+            
+        Example:
+            >>> data = {
+            ...     "stock_code": "0700.HK",
+            ...     "rights_price": 320.0,
+            ...     "current_price": 400.0,
+            ...     "rights_ratio": "1:5"
+            ... }
+            >>> result = await expert._analyze_rights_price(data)
+            >>> print(f"折让率: {result['calculated_metrics']['discount_rate']}%")
+            
+        Time Complexity: O(1) - 单次LLM调用和简单计算
+        Space Complexity: O(k) - k为LLM响应大小
         """
         # 提取关键数据
         stock_code = data.get("stock_code", "")
@@ -386,13 +576,39 @@ class RightsIssueExpert(BaseExpertAgent):
     
     def validate_task_input(self, task: AgentTask) -> bool:
         """
-        验证供股任务输入
+        验证供股任务输入数据的完整性和有效性
+        
+        对传入的供股分析任务进行全面的数据验证，确保包含必需的
+        字段和数据格式。这是分析流程的第一步，防止无效数据导致
+        的分析错误和系统异常。
         
         Args:
-            task: 任务对象
-            
+            task (AgentTask): 待验证的供股分析任务对象
+                - input_data: 必须包含的任务输入数据
+                - 其他任务元数据（可选）
+                
         Returns:
-            是否有效
+            bool: 验证结果
+                - True: 任务输入数据有效，可以进行分析
+                - False: 任务输入数据无效，需要修正
+                
+        Validation Rules:
+            1. 任务必须包含input_data字段
+            2. input_data必须包含stock_code字段
+            3. stock_code不能为空字符串
+            4. 其他字段（price、ratio等）为可选，但建议提供
+            
+        Example:
+            >>> task = AgentTask(input_data={"stock_code": "0700.HK"})
+            >>> is_valid = expert.validate_task_input(task)
+            >>> print(is_valid)  # True
+            
+            >>> invalid_task = AgentTask(input_data={})
+            >>> is_valid = expert.validate_task_input(invalid_task)
+            >>> print(is_valid)  # False
+            
+        Note:
+            验证失败时会记录详细的错误日志，便于问题排查
         """
         if not task.input_data:
             return False

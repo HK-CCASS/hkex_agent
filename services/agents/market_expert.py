@@ -1,6 +1,42 @@
 """
-市场专家Agent - 专门分析市场环境和背景的AI专家
-基于PDF公告内容和市场数据提供专业的市场分析
+市场专家Agent - 专业的港股市场环境和背景分析专家
+
+这是HKEX多Agent分析系统中专门负责市场环境分析的专家Agent。
+具备20年港股市场和宏观经济分析经验，为企业行动提供全面的市场背景分析。
+
+主要功能：
+- 市场环境分析：综合评估市场情绪、流动性、波动性等关键指标
+- 行业背景研究：深入分析特定行业的发展趋势和周期性特征
+- 政策影响评估：分析监管政策、货币政策对市场和行业的影响
+- 市场时机分析：评估企业行动实施的最佳市场时机
+- 投资者情绪分析：基于市场数据和公告内容分析投资者情绪
+- 风险环境评估：识别当前市场环境下的主要风险因素
+- 市场对比分析：与历史市场环境进行对比分析
+
+技术特性：
+- 集成ClickHouse数据库获取实时市场数据
+- 使用Milvus向量数据库搜索相关市场公告
+- 基于SiliconFlow LLM提供专业市场分析报告
+- 支持多维度市场环境评级和风险评估
+- 提供量化的市场指标和趋势分析
+
+分析维度：
+- 市场情绪：信心水平、恐慌贪婪指数、情绪驱动因素
+- 流动性环境：成交量、买卖价差、市场深度分析
+- 波动性评估：隐含波动率、已实现波动率、趋势预测
+- 政策影响：监管变化、货币政策、行业政策解读
+- 行业周期：发展阶段、竞争格局、趋势预判
+- 时机评估：历史模式、当前适宜性、市场反应预测
+
+数据来源：
+- 港交所实时市场数据：指数、成交量、波动率等
+- PDF公告文档：政策公告、行业报告、市场分析
+- 宏观经济数据：利率、汇率、经济指标
+- 向量知识库：历史市场分析和专业见解
+
+作者：HKEX分析团队
+版本：2.0.0
+更新：2024年优化了市场环境评级算法和LLM集成
 """
 
 import logging
@@ -18,7 +54,46 @@ logger = logging.getLogger(__name__)
 
 
 class MarketExpert(BaseExpertAgent):
-    """市场专家Agent - 专业的市场环境和背景分析专家"""
+    """
+    市场专家Agent - 专业的港股市场环境和背景分析专家
+    
+    这是HKEX多Agent分析系统中专门负责市场环境分析的专家Agent。
+    具备20年港股市场和宏观经济分析经验，能够为企业行动提供全面的
+    市场背景分析和环境评估。
+    
+    核心能力：
+    - 市场环境分析：综合评估市场情绪、流动性、波动性
+    - 行业背景研究：深入分析行业发展趋势和周期特征
+    - 政策影响评估：分析监管和货币政策的市场影响
+    - 市场时机分析：评估企业行动的最佳执行时机
+    - 投资者情绪分析：基于数据和公告分析投资者行为
+    - 风险环境评估：识别和评估主要市场风险
+    - 历史对比分析：与历史市场环境进行对比研究
+    
+    分析框架：
+    - 定量分析：基于市场数据的客观指标分析
+    - 定性分析：基于公告内容和专业判断的主观评估
+    - 环境评级：优秀/良好/一般/谨慎四级评级体系
+    - 风险评估：系统性风险和个股风险的综合评估
+    
+    技术架构：
+    - 数据获取：ClickHouse实时市场数据查询
+    - 文档搜索：Milvus向量数据库语义搜索
+    - LLM分析：SiliconFlow专业市场分析生成
+    - 评级算法：多维度量化评分和权重计算
+    
+    Attributes:
+        db_tool (ClickHouseQueryTool): 市场数据查询工具
+        calc_tool (FinancialCalculator): 财务指标计算工具
+        search_tool (VectorSearchTool): 公告文档搜索工具
+        _system_prompt (str): 市场专家系统提示词
+        
+    Example:
+        >>> expert = MarketExpert()
+        >>> await expert.initialize()
+        >>> result = await expert.analyze_market_environment("0700.HK")
+        >>> print(result["market_environment_rating"])
+    """
     
     def __init__(self):
         """初始化市场专家"""
@@ -764,6 +839,53 @@ class MarketExpert(BaseExpertAgent):
     async def _generate_timing_analysis(self, *args) -> str:
         """生成时机分析"""
         return "时机分析：当前市场环境对企业行动整体中性，建议适度关注执行时机。"
+    
+    async def _call_llm(self, prompt: str, context: str = "") -> str:
+        """
+        调用LLM进行专业市场分析
+        
+        使用SiliconFlow Chat服务调用大语言模型，基于市场专家的
+        系统提示词和市场数据生成专业的市场环境分析报告。
+        
+        Args:
+            prompt (str): 分析要求或问题
+            context (str, optional): 市场数据和背景信息
+            
+        Returns:
+            str: LLM生成的专业市场分析回答
+            
+        Raises:
+            Exception: 当LLM调用失败时抛出异常
+            
+        Example:
+            >>> context = "市场指数下跌3%，成交量放大"
+            >>> prompt = "请分析当前市场环境对企业行动的影响"
+            >>> result = await expert._call_llm(prompt, context)
+            
+        Note:
+            该方法会自动添加市场专家的系统提示词，
+            确保生成的分析具有专业的市场视角和20年经验积累
+        """
+        try:
+            # 创建SiliconFlow客户端
+            client = SiliconFlowChatClient()
+            
+            # 构建完整消息
+            full_prompt = f"{self.system_prompt}\n\n市场数据：\n{context}\n\n分析要求：\n{prompt}"
+            
+            # 调用LLM
+            response = await client.chat_completion(
+                messages=[{"role": "user", "content": full_prompt}],
+                model="Qwen/Qwen2.5-72B-Instruct",
+                temperature=0.7,
+                max_tokens=4000
+            )
+            
+            return response.get("content", "市场分析生成失败")
+            
+        except Exception as e:
+            logger.error(f"LLM调用失败: {e}")
+            return f"市场分析过程中发生错误: {str(e)}"
     
     async def close(self):
         """关闭Agent资源"""

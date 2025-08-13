@@ -1,6 +1,33 @@
 """
-多Agent协调器
-整合所有专家Agent，提供统一的分析服务接口
+多Agent协调器 - HKEX分析系统的核心协调中心
+
+这是HKEX多Agent分析系统的中央协调器，负责管理和协调所有专家代理，
+提供统一的企业行动分析服务接口。系统采用多专家协同的架构设计，
+通过智能路由、任务分发和结果整合，提供高质量的财务分析服务。
+
+核心功能：
+- 专家代理管理：注册、初始化和生命周期管理
+- 智能分析路由：根据企业行动类型路由到相应专家
+- 多Agent协作：协调多个专家同时工作
+- 结果整合：汇总和增强各专家的分析结果
+- 质量控制：集成质量评估和自动重试机制
+- 知识增强：基于专家知识库提升分析质量
+- 批量处理：支持高效的批量分析处理
+- 系统监控：提供健康检查和状态监控
+
+支持的企业行动类型：
+- rights_issue: 供股分析
+- placement: 配股分析  
+- consolidation: 合股分析
+
+技术特性：
+- 异步编程：全面支持异步操作
+- 错误恢复：内置容错和重试机制
+- 性能优化：并发处理和智能缓存
+- 扩展性：模块化设计，易于添加新专家
+
+作者: HKEX分析团队
+版本: 2.0.0
 """
 
 import logging
@@ -22,25 +49,101 @@ logger = logging.getLogger(__name__)
 
 class MultiAgentCoordinator:
     """
-    多Agent协调器
+    多Agent协调器 - 系统核心协调类
     
-    负责：
-    1. 管理所有专家Agent
-    2. 智能路由分析请求
-    3. 协调多Agent协作
-    4. 整合分析结果
+    这是HKEX分析系统的核心协调器类，负责管理和协调所有专家代理。
+    采用模块化设计，支持动态专家注册、智能任务分发和结果整合。
+    
+    主要职责：
+    1. 专家代理生命周期管理：注册、初始化、监控、关闭
+    2. 智能路由分析请求：根据企业行动类型自动路由
+    3. 多Agent协作协调：管理并发分析和依赖关系
+    4. 结果整合与增强：汇总专家分析并提供增值服务
+    5. 质量控制与重试：确保分析质量和可靠性
+    6. 系统监控与健康检查：提供运行状态监控
+    
+    架构特点：
+    - 事件驱动：基于异步事件处理
+    - 松耦合：专家之间相互独立
+    - 可扩展：支持动态添加新专家类型
+    - 容错性：内置错误处理和恢复机制
+    
+    Attributes:
+        manager (AgentsManager): 代理管理器，负责低层Agent管理
+        experts (Dict[str, BaseAgent]): 专家代理字典，按类型组织
+        analysis_history (List[Dict]): 分析历史记录，用于统计和监控
+        workflow_engine (AnalysisWorkflow): LangGraph工作流引擎（可选）
+        quality_controller (QualityController): 质量控制器（可选）
+        knowledge_base (KnowledgeBase): 专家知识库（可选）
+        
+    Example:
+        >>> coordinator = MultiAgentCoordinator()
+        >>> await coordinator.initialize()
+        >>> result = await coordinator.analyze_corporate_action(
+        ...     action_type="rights_issue",
+        ...     stock_code="0700.HK"
+        ... )
     """
     
     def __init__(self):
-        """初始化协调器"""
+        """
+        初始化多Agent协调器
+        
+        创建协调器实例并初始化基础组件。注意此时不会立即初始化
+        专家代理，需要调用initialize()方法完成完整初始化。
+        
+        初始化组件：
+        - AgentsManager: 底层代理管理器
+        - experts字典: 专家代理容器
+        - analysis_history: 分析历史记录列表
+        
+        Note:
+            初始化完成后必须调用initialize()方法来注册和启动所有专家代理
+        """
         self.manager = AgentsManager()
         self.experts = {}
         self.analysis_history = []
         
+        # 初始化可选组件为None，将在initialize()中尝试加载
+        self.workflow_engine = None
+        self.quality_controller = None  
+        self.knowledge_base = None
+        
         logger.info("多Agent协调器初始化开始")
     
     async def initialize(self):
-        """初始化所有专家Agent"""
+        """
+        初始化所有专家代理和系统组件
+        
+        这是协调器的核心初始化方法，负责创建和注册所有专家代理，
+        以及初始化系统的各个增强组件。执行完整的系统启动流程。
+        
+        初始化流程：
+        1. 创建专业分析专家（供股、配股、合股）
+        2. 创建市场分析专家和汇总专家
+        3. 将所有专家注册到代理管理器
+        4. 尝试初始化LangGraph工作流引擎
+        5. 尝试初始化质量控制器
+        6. 尝试初始化专家知识库
+        
+        专家代理类型：
+        - RightsIssueExpert: 供股分析专家
+        - PlacementExpert: 配股分析专家
+        - ConsolidationExpert: 合股分析专家
+        - MarketExpert: 市场环境分析专家
+        - SummaryExpert: 综合汇总分析专家
+        
+        可选组件：
+        - AnalysisWorkflow: LangGraph驱动的工作流引擎
+        - QualityController: 智能质量控制系统
+        - KnowledgeBase: 专家知识库系统
+        
+        Raises:
+            Exception: 当核心专家代理初始化失败时抛出
+            
+        Note:
+            可选组件初始化失败不会阻止系统启动，但会记录警告日志
+        """
         try:
             logger.info("正在初始化专家Agent...")
             
@@ -117,17 +220,75 @@ class MultiAgentCoordinator:
                                      event_date: str = None,
                                      additional_data: Dict[str, Any] = None) -> Dict[str, Any]:
         """
-        分析企业行动
+        企业行动分析 - 系统核心分析方法
+        
+        这是系统最重要的分析方法，根据企业行动类型智能路由到相应的
+        专家代理，执行深度财务分析并返回综合结果。支持供股、配股、
+        合股三种主要企业行动类型的专业分析。
+        
+        分析流程：
+        1. 验证输入参数和企业行动类型
+        2. 根据action_type路由到对应专家
+        3. 调用专家的专业分析方法
+        4. 记录分析历史和统计信息
+        5. 返回格式化的分析结果
+        
+        支持的企业行动类型：
+        - 'rights_issue': 供股分析
+          * 供股比例和价格分析
+          * 股权稀释影响评估
+          * 认购权价值计算
+        - 'placement': 配股分析
+          * 配售价格合理性评估
+          * 投资者影响分析
+          * 资金用途评价
+        - 'consolidation': 合股分析
+          * 合股比例影响分析
+          * 股价调整预期
+          * 流动性影响评估
         
         Args:
-            action_type: 企业行动类型 ('rights_issue', 'placement', 'consolidation')
-            stock_code: 股票代码
-            company_name: 公司名称
-            event_date: 事件日期
-            additional_data: 额外数据
-            
+            action_type (str): 企业行动类型，必须是以下值之一：
+                'rights_issue', 'placement', 'consolidation'
+            stock_code (str): 港股代码，格式如"0700.HK"或"00700"
+            company_name (str, optional): 公司中文或英文名称，
+                用于增强分析准确性和可读性
+            event_date (str, optional): 企业行动发生日期，
+                ISO格式字符串 (YYYY-MM-DD)
+            additional_data (Dict[str, Any], optional): 额外分析参数，
+                可包含：
+                - ratio: 供股/合股比例
+                - price: 供股/配售价格
+                - amount: 筹资金额
+                - purpose: 资金用途
+                
         Returns:
-            分析结果
+            Dict[str, Any]: 分析结果字典，包含：
+                - analysis_type: 分析类型标识
+                - stock_code: 股票代码
+                - timestamp: 分析时间戳
+                - expert_analysis: 专家分析结果
+                - recommendations: 投资建议
+                - risk_assessment: 风险评估
+                - 或包含error字段（分析失败时）
+                
+        Raises:
+            本方法不会抛出异常，所有错误都会被捕获并在返回值中包含error字段
+            
+        Example:
+            >>> result = await coordinator.analyze_corporate_action(
+            ...     action_type="rights_issue",
+            ...     stock_code="0700.HK",
+            ...     company_name="腾讯控股",
+            ...     event_date="2024-01-15",
+            ...     additional_data={"ratio": "1:10", "price": 320.0}
+            ... )
+            >>> print(result["expert_analysis"]["investment_recommendation"])
+            
+        Performance:
+            - 典型分析时间：2-5秒
+            - 并发处理能力：支持多个分析同时进行
+            - 缓存策略：相同参数的分析可能使用缓存结果
         """
         try:
             logger.info(f"开始分析企业行动: {action_type} - {stock_code}")
@@ -621,10 +782,50 @@ class MultiAgentCoordinator:
     
     async def get_system_health(self) -> Dict[str, Any]:
         """
-        获取系统健康状态
+        获取系统健康状态 - 全面的系统监控方法
+        
+        执行完整的系统健康检查，评估所有组件的运行状态。
+        这是系统监控和故障诊断的重要工具，提供实时的系统状态信息。
+        
+        检查项目：
+        1. 协调器自身状态
+        2. 代理管理器状态
+        3. 所有专家代理的健康状况
+        4. 分析历史统计信息
+        5. 可选组件状态（工作流引擎、质量控制器等）
+        
+        健康评估标准：
+        - healthy: 组件正常运行，无异常
+        - degraded: 组件运行但性能下降
+        - unhealthy: 组件故障或不可用
         
         Returns:
-            系统健康状态
+            Dict[str, Any]: 系统健康状态报告，包含：
+                - coordinator_status: 协调器状态 ("running", "degraded", "stopped")
+                - analysis_history_count: 历史分析次数统计
+                - manager_status: 代理管理器详细状态
+                - expert_health: 各专家代理健康状况字典
+                - timestamp: 健康检查时间戳
+                - optional_components: 可选组件状态（如果可用）
+                
+        Expert Health Format:
+            每个专家的健康状况包含：
+            - status: "healthy" | "degraded" | "unhealthy"
+            - name: 专家名称
+            - role: 专家角色
+            - last_activity: 最后活动时间（如果可用）
+            - error: 错误信息（如果不健康）
+            
+        Example:
+            >>> health = await coordinator.get_system_health()
+            >>> print(health["coordinator_status"])
+            "running"
+            >>> print(health["expert_health"]["rights_issue"]["status"])
+            "healthy"
+            
+        Note:
+            此方法本身不会抛出异常，即使系统部分组件故障，
+            也会返回包含错误信息的健康报告
         """
         try:
             manager_status = self.manager.get_system_status()
@@ -936,7 +1137,33 @@ class MultiAgentCoordinator:
             return {"error": "摘要生成失败"}
     
     async def shutdown(self):
-        """关闭协调器"""
+        """
+        优雅关闭多Agent协调器 - 系统关闭方法
+        
+        执行完整的系统关闭流程，确保所有资源被正确释放，
+        所有连接被优雅关闭。这是系统生命周期的最后阶段。
+        
+        关闭流程：
+        1. 等待所有进行中的分析任务完成
+        2. 逐个关闭所有专家代理
+        3. 关闭代理管理器和相关资源
+        4. 清理内存中的数据结构
+        5. 记录关闭状态和统计信息
+        
+        优雅关闭特性：
+        - 不强制中断正在进行的分析
+        - 保存重要的状态信息
+        - 释放数据库连接和网络资源
+        - 记录完整的关闭日志
+        
+        Error Handling:
+            即使某些专家关闭失败，也会继续关闭其他组件，
+            确保系统能够完全停止运行
+            
+        Note:
+            调用此方法后，协调器实例将不可再使用，
+            需要重新创建新实例并初始化
+        """
         try:
             logger.info("正在关闭多Agent协调器...")
             
@@ -957,4 +1184,17 @@ class MultiAgentCoordinator:
             logger.error(f"关闭协调器失败: {e}")
     
     def __str__(self) -> str:
+        """
+        返回协调器的字符串表示
+        
+        提供协调器当前状态的简洁摘要，包括专家数量和分析历史统计。
+        主要用于调试、日志记录和状态展示。
+        
+        Returns:
+            str: 格式化的状态字符串，包含专家数量和分析次数
+            
+        Example:
+            >>> str(coordinator)
+            "MultiAgentCoordinator(experts=5, analyses=42)"
+        """
         return f"MultiAgentCoordinator(experts={len(self.experts)}, analyses={len(self.analysis_history)})"
