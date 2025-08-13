@@ -9,8 +9,8 @@ services:
       - "9010:9000"
     environment:
       - CLICKHOUSE_DB=hkex_analysis
-      - CLICKHOUSE_USER=default
-      - CLICKHOUSE_PASSWORD=
+      - CLICKHOUSE_USER=root
+      - CLICKHOUSE_PASSWORD=123456
     volumes:
       - ./volumes/clickhouse:/var/lib/clickhouse
     healthcheck:

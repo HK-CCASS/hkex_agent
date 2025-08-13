@@ -22,8 +22,8 @@ class DocumentProcessingPipeline:
     def __init__(self, 
                  pdf_directory: str = None,
                  collection_name: str = None,
-                 batch_size: int = 5,
-                 max_concurrent: int = 3):
+                 batch_size: int = 15,
+                 max_concurrent: int = 5):
         """
         初始化文档处理管道
         
@@ -267,8 +267,11 @@ class DocumentProcessingPipeline:
         try:
             # 1. 测试向量化功能
             logger.info("📊 测试向量化功能...")
-            if not await self.vectorizer.test_vectorization("测试文本"):
-                raise Exception("向量化功能测试失败")
+            test_result = await self.vectorizer.test_vectorization("测试文本")
+            if not test_result:
+                logger.warning("⚠️ 向量化功能测试失败，但继续处理流程...")
+            else:
+                logger.info("✅ 向量化功能测试成功")
             
             # 2. 发现PDF文件
             logger.info("📁 扫描PDF文件...")

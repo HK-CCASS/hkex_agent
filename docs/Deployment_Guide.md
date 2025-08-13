@@ -93,7 +93,7 @@ SILICONFLOW_API_BASE=https://api.siliconflow.cn/v1
 
 # 应用配置
 APP_HOST=0.0.0.0
-APP_PORT=8000
+APP_PORT=8168
 LOG_LEVEL=INFO
 
 # 数据库配置 (Docker内部网络)
@@ -221,13 +221,13 @@ python scripts/check_data_status.py
 
 ```bash
 # 开发模式启动
-uvicorn main:app --host 0.0.0.0 --port 8000 --reload
+uvicorn main:app --host 0.0.0.0 --port 8168 --reload
 
 # 生产模式启动
-uvicorn main:app --host 0.0.0.0 --port 8000 --workers 4
+uvicorn main:app --host 0.0.0.0 --port 8168 --workers 4
 
 # 后台运行
-nohup uvicorn main:app --host 0.0.0.0 --port 8000 --workers 4 > logs/app.log 2>&1 &
+nohup uvicorn main:app --host 0.0.0.0 --port 8168 --workers 4 > logs/app.log 2>&1 &
 ```
 
 ### 5. 服务验证
@@ -236,20 +236,20 @@ nohup uvicorn main:app --host 0.0.0.0 --port 8000 --workers 4 > logs/app.log 2>&
 
 ```bash
 # 系统健康检查
-curl http://localhost:8000/health
+curl http://localhost:8168/health
 
 # 详细系统状态
-curl http://localhost:8000/api/v1/system/status
+curl http://localhost:8168/api/v1/system/status
 
 # Agent状态查询
-curl http://localhost:8000/api/v1/system/agents
+curl http://localhost:8168/api/v1/system/agents
 ```
 
 #### 5.2 功能测试
 
 ```bash
 # 基础分析测试
-curl -X POST "http://localhost:8000/api/v1/analyze/corporate-action" \
+curl -X POST "http://localhost:8168/api/v1/analyze/corporate-action" \
   -H "Content-Type: application/json" \
   -d '{
     "action_type": "rights_issue",
@@ -258,7 +258,7 @@ curl -X POST "http://localhost:8000/api/v1/analyze/corporate-action" \
   }'
 
 # 知识增强分析测试
-curl -X POST "http://localhost:8000/api/v1/analyze/knowledge-enhanced" \
+curl -X POST "http://localhost:8168/api/v1/analyze/knowledge-enhanced" \
   -H "Content-Type: application/json" \
   -d '{
     "action_type": "rights_issue",
@@ -270,10 +270,10 @@ curl -X POST "http://localhost:8000/api/v1/analyze/knowledge-enhanced" \
 
 ```bash
 # 访问Swagger UI
-# 浏览器打开: http://localhost:8000/docs
+# 浏览器打开: http://localhost:8168/docs
 
 # 访问ReDoc
-# 浏览器打开: http://localhost:8000/redoc
+# 浏览器打开: http://localhost:8168/redoc
 ```
 
 ## 🏭 生产环境部署
@@ -309,10 +309,10 @@ RUN useradd -m -u 1000 appuser && chown -R appuser:appuser /app
 USER appuser
 
 # 暴露端口
-EXPOSE 8000
+EXPOSE 8168
 
 # 启动命令
-CMD ["uvicorn", "main:app", "--host", "0.0.0.0", "--port", "8000", "--workers", "4"]
+CMD ["uvicorn", "main:app", "--host", "0.0.0.0", "--port", "8168", "--workers", "4"]
 ```
 
 ```bash
@@ -337,7 +337,7 @@ services:
     container_name: hkex-api
     restart: unless-stopped
     ports:
-      - "8000:8000"
+      - "8168:8168"
     environment:
       - CLICKHOUSE_HOST=clickhouse
       - MILVUS_HOST=milvus-standalone
@@ -353,7 +353,7 @@ services:
     networks:
       - hkex-network
     healthcheck:
-      test: ["CMD", "curl", "-f", "http://localhost:8000/health"]
+      test: ["CMD", "curl", "-f", "http://localhost:8168/health"]
       interval: 30s
       timeout: 10s
       retries: 3
@@ -508,7 +508,7 @@ events {
 
 http {
     upstream hkex_backend {
-        server hkex-api:8000;
+        server hkex-api:8168;
     }
 
     # 限流配置
@@ -649,7 +649,7 @@ spec:
       - name: api
         image: hkex-agent:latest
         ports:
-        - containerPort: 8000
+        - containerPort: 8168
         envFrom:
         - configMapRef:
             name: hkex-config
@@ -665,13 +665,13 @@ spec:
         livenessProbe:
           httpGet:
             path: /health
-            port: 8000
+            port: 8168
           initialDelaySeconds: 30
           periodSeconds: 10
         readinessProbe:
           httpGet:
             path: /health
-            port: 8000
+            port: 8168
           initialDelaySeconds: 5
           periodSeconds: 5
 ```
@@ -689,7 +689,7 @@ spec:
   ports:
   - protocol: TCP
     port: 80
-    targetPort: 8000
+    targetPort: 8168
   type: LoadBalancer
 ```
 
@@ -743,7 +743,7 @@ global:
 scrape_configs:
   - job_name: 'hkex-api'
     static_configs:
-      - targets: ['hkex-api:8000']
+      - targets: ['hkex-api:8168']
     metrics_path: '/metrics'
     scrape_interval: 15s
 
@@ -805,9 +805,9 @@ docker-compose -f docker-compose.prod.yml up -d hkex-api
 # 健康检查
 echo "🔍 执行健康检查..."
 for i in {1..10}; do
-    if curl -f http://localhost:8000/health > /dev/null 2>&1; then
+    if curl -f http://localhost:8168/health > /dev/null 2>&1; then
         echo "✅ 服务部署成功！"
-        echo "📡 API文档: http://localhost:8000/docs"
+        echo "📡 API文档: http://localhost:8168/docs"
         exit 0
     fi
     echo "⏳ 等待服务启动... ($i/10)"
@@ -865,7 +865,7 @@ echo ""
 
 # 检查服务健康
 echo "❤️ 服务健康状态:"
-services=("http://localhost:8000/health" "http://localhost:8124/ping" "http://localhost:19530/health")
+services=("http://localhost:8168/health" "http://localhost:8124/ping" "http://localhost:19530/health")
 for service in "${services[@]}"; do
     if curl -f $service > /dev/null 2>&1; then
         echo "✅ $service"
@@ -926,7 +926,7 @@ docker-compose -f docker-compose.prod.yml up -d --no-deps hkex-api
 # 健康检查
 echo "🔍 执行健康检查..."
 for i in {1..10}; do
-    if curl -f http://localhost:8000/health > /dev/null 2>&1; then
+    if curl -f http://localhost:8168/health > /dev/null 2>&1; then
         echo "✅ 更新成功！"
         exit 0
     fi
@@ -950,7 +950,7 @@ exit 1
 docker-compose logs hkex-api
 
 # 检查端口占用
-netstat -tulpn | grep :8000
+netstat -tulpn | grep :8168
 
 # 检查磁盘空间
 df -h
@@ -1071,7 +1071,7 @@ du -sh logs/*
 # 调整Uvicorn配置
 uvicorn main:app \
   --host 0.0.0.0 \
-  --port 8000 \
+  --port 8168 \
   --workers 4 \
   --worker-class uvicorn.workers.UvicornWorker \
   --max-requests 1000 \
@@ -1143,7 +1143,7 @@ ufw enable
 ufw allow 22/tcp    # SSH
 ufw allow 80/tcp    # HTTP
 ufw allow 443/tcp   # HTTPS
-ufw deny 8000/tcp   # 禁止直接访问应用端口
+ufw deny 8168/tcp   # 禁止直接访问应用端口
 ```
 
 ### 2. 容器安全
@@ -1154,7 +1154,7 @@ RUN useradd -m -u 1000 appuser
 USER appuser
 
 # 只读根文件系统
-CMD ["uvicorn", "main:app", "--host", "0.0.0.0", "--port", "8000"]
+CMD ["uvicorn", "main:app", "--host", "0.0.0.0", "--port", "8168"]
 ```
 
 ### 3. 数据安全

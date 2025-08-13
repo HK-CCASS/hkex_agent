@@ -129,20 +129,20 @@ python scripts/load_csv_data.py
 
 ```bash
 # 启动FastAPI服务
-uvicorn main:app --host 0.0.0.0 --port 8000 --reload
+uvicorn main:app --host 0.0.0.0 --port 8168 --reload
 
 # 或使用生产模式
-uvicorn main:app --host 0.0.0.0 --port 8000 --workers 4
+uvicorn main:app --host 0.0.0.0 --port 8168 --workers 4
 ```
 
 ### 7. 验证安装
 
 ```bash
 # 检查系统健康状态
-curl http://localhost:8000/health
+curl http://localhost:8168/health
 
 # 访问API文档
-# 浏览器打开: http://localhost:8000/docs
+# 浏览器打开: http://localhost:8168/docs
 ```
 
 ## 📡 API 使用指南
@@ -151,7 +151,7 @@ curl http://localhost:8000/health
 
 ```bash
 # 企业行动分析
-curl -X POST "http://localhost:8000/api/v1/analyze/corporate-action" \
+curl -X POST "http://localhost:8168/api/v1/analyze/corporate-action" \
   -H "Content-Type: application/json" \
   -d '{
     "action_type": "rights_issue",
@@ -165,7 +165,7 @@ curl -X POST "http://localhost:8000/api/v1/analyze/corporate-action" \
 
 ```bash
 # 知识增强智能分析
-curl -X POST "http://localhost:8000/api/v1/analyze/knowledge-enhanced" \
+curl -X POST "http://localhost:8168/api/v1/analyze/knowledge-enhanced" \
   -H "Content-Type: application/json" \
   -d '{
     "action_type": "rights_issue",
@@ -179,7 +179,7 @@ curl -X POST "http://localhost:8000/api/v1/analyze/knowledge-enhanced" \
 
 ```bash
 # 批量并发分析
-curl -X POST "http://localhost:8000/api/v1/analyze/batch" \
+curl -X POST "http://localhost:8168/api/v1/analyze/batch" \
   -H "Content-Type: application/json" \
   -d '{
     "requests": [
@@ -247,7 +247,7 @@ REDIS_PORT=6379
 
 # 应用配置
 APP_HOST=0.0.0.0
-APP_PORT=8000
+APP_PORT=8168
 LOG_LEVEL=INFO
 ```
 
@@ -288,13 +288,13 @@ TEMPERATURE = 0.7
 
 ```bash
 # 系统健康状态
-curl http://localhost:8000/health
+curl http://localhost:8168/health
 
 # 详细系统状态
-curl http://localhost:8000/api/v1/system/status
+curl http://localhost:8168/api/v1/system/status
 
 # Agent状态查询
-curl http://localhost:8000/api/v1/system/agents
+curl http://localhost:8168/api/v1/system/agents
 ```
 
 ### 日志监控

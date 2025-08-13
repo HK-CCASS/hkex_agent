@@ -45,17 +45,29 @@ class MilvusCollectionManager:
         
         self.embedding_dim = settings.embedding_dimension
         
-        # 连接状态
+        # 连接状态 - 改为持久连接模式
         self._connected = False
+        self._auto_connect = True  # 自动连接模式
         
         logger.info(f"初始化Milvus集合管理器 - {self.host}:{self.port}")
     
     def connect(self) -> bool:
         """连接到Milvus"""
         try:
-            # 先断开已有连接
+            # 检查连接是否已存在且有效
             if self._connected:
+                try:
+                    # 测试连接是否有效
+                    utility.get_server_version(using=self.connection_name)
+                    return True
+                except:
+                    self._connected = False
+            
+            # 先断开已有连接
+            try:
                 connections.disconnect(self.connection_name)
+            except:
+                pass  # 忽略断开失败的错误
             
             # 建立新连接
             connections.connect(
@@ -75,15 +87,36 @@ class MilvusCollectionManager:
             self._connected = False
             return False
     
-    def disconnect(self):
-        """断开Milvus连接"""
-        if self._connected:
+    def disconnect(self, force: bool = False):
+        """断开Milvus连接
+        
+        Args:
+            force: 是否强制断开连接，默认False（保持连接复用）
+        """
+        if force and self._connected:
             try:
                 connections.disconnect(self.connection_name)
                 self._connected = False
-                logger.info("Milvus连接已断开")
+                logger.info("Milvus连接已强制断开")
             except Exception as e:
                 logger.error(f"断开Milvus连接失败: {e}")
+        elif self._auto_connect:
+            # 在自动连接模式下，保持连接不断开
+            logger.debug("自动连接模式：保持Milvus连接")
+            
+    def ensure_connection(self) -> bool:
+        """确保Milvus连接有效"""
+        if not self._connected or not self._auto_connect:
+            return self.connect()
+        
+        try:
+            # 测试连接是否有效
+            utility.get_server_version(using=self.connection_name)
+            return True
+        except:
+            logger.warning("Milvus连接已失效，尝试重新连接...")
+            self._connected = False
+            return self.connect()
     
     def create_pdf_embeddings_collection(self) -> bool:
         """
@@ -137,28 +170,35 @@ class MilvusCollectionManager:
                 FieldSchema(
                     name="stock_code",
                     dtype=DataType.VARCHAR,
-                    max_length=16,
+                    max_length=64,
                     description="股票代码"
                 ),
                 
                 FieldSchema(
                     name="company_name",
                     dtype=DataType.VARCHAR,
-                    max_length=200,
+                    max_length=500,
                     description="公司名称"
                 ),
                 
                 FieldSchema(
                     name="document_type",
                     dtype=DataType.VARCHAR,
-                    max_length=50,
+                    max_length=100,
                     description="文档类型"
+                ),
+                
+                FieldSchema(
+                    name="document_category",
+                    dtype=DataType.VARCHAR,
+                    max_length=200,
+                    description="文档分类"
                 ),
                 
                 FieldSchema(
                     name="chunk_type",
                     dtype=DataType.VARCHAR,
-                    max_length=20,
+                    max_length=50,
                     description="块类型"
                 ),
                 
@@ -166,7 +206,7 @@ class MilvusCollectionManager:
                 FieldSchema(
                     name="text_content",
                     dtype=DataType.VARCHAR,
-                    max_length=10000,
+                    max_length=20000,
                     description="文本内容"
                 ),
                 
@@ -418,6 +458,10 @@ class MilvusCollectionManager:
                       data: List[Dict[str, Any]]) -> bool:
         """插入向量数据"""
         try:
+            # 确保连接有效
+            if not self.ensure_connection():
+                raise Exception("无法建立Milvus连接")
+                
             collection = Collection(collection_name, using=self.connection_name)
             
             # 转换数据格式

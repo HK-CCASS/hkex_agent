@@ -50,9 +50,11 @@ class ClickHouseQueryTool:
             port: HTTP端口  
             database: 数据库名
         """
-        self.host = host or "localhost"
-        self.port = port or 8124
+        self.host = host or settings.clickhouse_host
+        self.port = port or settings.clickhouse_port
         self.database = database or settings.clickhouse_database
+        self.user = settings.clickhouse_user
+        self.password = settings.clickhouse_password
         
         self.base_url = f"http://{self.host}:{self.port}"
         self.client = httpx.AsyncClient(timeout=30)
@@ -72,10 +74,16 @@ class ClickHouseQueryTool:
         start_time = asyncio.get_event_loop().time()
         
         try:
+            # 自动添加FORMAT JSON以便解析
+            formatted_query = query.strip()
+            if not formatted_query.upper().endswith(('FORMAT JSON', 'FORMAT JSONLINES', 'FORMAT TSVORAW')):
+                formatted_query += ' FORMAT JSON'
+            
             response = await self.client.post(
                 self.base_url,
-                data=query,
-                headers={"Content-Type": "text/plain"}
+                data=formatted_query,
+                headers={"Content-Type": "text/plain"},
+                auth=(self.user, self.password)
             )
             
             execution_time = asyncio.get_event_loop().time() - start_time

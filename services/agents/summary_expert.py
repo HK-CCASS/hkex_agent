@@ -1192,14 +1192,14 @@ class SummaryExpert(BaseExpertAgent):
             client = SiliconFlowChatClient()
             full_prompt = f"{self.system_prompt}\n\n上下文信息：\n{context}\n\n分析要求：\n{prompt}"
             
-            response = await client.chat_completion(
-                messages=[{"role": "user", "content": full_prompt}],
-                model="Qwen/Qwen2.5-72B-Instruct",
+            from services.llm.siliconflow_chat import ChatMessage
+            response = await client.chat(
+                messages=[ChatMessage(role="user", content=full_prompt)],
                 temperature=0.7,
                 max_tokens=4000
             )
             
-            return response.get("content", "综合分析生成失败")
+            return response.content if hasattr(response, 'content') else "综合分析生成失败"
             
         except Exception as e:
             logger.error(f"LLM调用失败: {e}")

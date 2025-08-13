@@ -27,8 +27,8 @@ services:
       MINIO_ACCESS_KEY: minioadmin
       MINIO_SECRET_KEY: minioadmin
     ports:
-      - "9001:9001"
-      - "9000:9000"
+      - "9002:9001"
+      - "9003:9000"
     volumes:
       - ./volumes/minio:/minio_data
     command: minio server /minio_data --console-address ":9001"
@@ -42,7 +42,7 @@ services:
 
   milvus:
     container_name: hkex-milvus
-    image: milvusdb/milvus:v2.3.0
+    image: milvusdb/milvus:v2.4.15
     command: ["milvus", "run", "standalone"]
     environment:
       ETCD_ENDPOINTS: etcd:2379
@@ -51,7 +51,7 @@ services:
       - ./volumes/milvus:/var/lib/milvus
     ports:
       - "19531:19530"
-      - "9091:9091"
+      - "9092:9091"
     depends_on:
       - "etcd"
       - "minio"
@@ -66,11 +66,11 @@ services:
   # Milvus管理界面 (可选)
   attu:
     container_name: hkex-attu
-    image: zilliz/attu:v2.3.0
+    image: zilliz/attu:v2.4.8
     environment:
       MILVUS_URL: milvus:19530
     ports:
-      - "3000:3000"
+      - "3001:3000"
     depends_on:
       - "milvus"
     networks:

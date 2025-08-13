@@ -191,6 +191,15 @@ class MultiAgentCoordinator:
                 logger.error(f"工作流引擎初始化失败: {we}")
                 self.workflow_engine = None
             
+            # 初始化自定义工作流引擎
+            try:
+                from services.workflows.custom_workflow import CustomAnalysisWorkflow
+                self.custom_workflow_engine = CustomAnalysisWorkflow(self)
+                logger.info("✅ 自定义工作流引擎已初始化")
+            except Exception as cwe:
+                logger.error(f"自定义工作流引擎初始化失败: {cwe}")
+                self.custom_workflow_engine = None
+            
             # 初始化质量控制器
             try:
                 from services.quality.quality_controller import QualityController
@@ -459,6 +468,68 @@ class MultiAgentCoordinator:
         except Exception as e:
             logger.error(f"工作流分析失败: {e}")
             return {"error": f"工作流分析过程中发生错误: {str(e)}"}
+    
+    async def custom_workflow_analysis(self,
+                                     action_type: str,
+                                     stock_code: str,
+                                     workflow_config: Optional[Dict[str, Any]] = None,
+                                     company_name: str = None,
+                                     event_date: str = None) -> Dict[str, Any]:
+        """
+        使用自定义工作流引擎执行分析
+        
+        Args:
+            action_type: 企业行动类型
+            stock_code: 股票代码
+            workflow_config: 自定义工作流配置
+            company_name: 公司名称
+            event_date: 事件日期
+            
+        Returns:
+            自定义工作流分析结果
+        """
+        try:
+            if not self.custom_workflow_engine:
+                return {"error": "自定义工作流引擎不可用"}
+            
+            logger.info(f"使用自定义工作流引擎分析: {action_type} - {stock_code}")
+            
+            result = await self.custom_workflow_engine.execute_custom_workflow(
+                stock_code=stock_code,
+                action_type=action_type,
+                workflow_config=workflow_config,
+                company_name=company_name,
+                event_date=event_date
+            )
+            
+            # 清理结果，避免序列化问题
+            clean_result = {}
+            if isinstance(result, dict):
+                for key, value in result.items():
+                    if key not in ['workflow_config', 'messages']:
+                        try:
+                            # 尝试序列化以检查是否可序列化
+                            import json
+                            json.dumps(value)
+                            clean_result[key] = value
+                        except (TypeError, ValueError):
+                            # 跳过不可序列化的值
+                            continue
+            
+            return {
+                "analysis_type": "custom_workflow",
+                "action_type": action_type,
+                "stock_code": stock_code,
+                "company_name": company_name,
+                "event_date": event_date,
+                "analysis_time": datetime.now().isoformat(),
+                "workflow_result": clean_result,
+                "analysis_status": clean_result.get("workflow_status", "unknown")
+            }
+            
+        except Exception as e:
+            logger.error(f"自定义工作流分析失败: {e}")
+            return {"error": f"自定义工作流分析过程中发生错误: {str(e)}"}
     
     async def quality_controlled_analysis(self,
                                         action_type: str,

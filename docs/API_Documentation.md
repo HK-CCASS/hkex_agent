@@ -4,7 +4,7 @@
 
 HKEX智能分析系统提供RESTful API接口，支持企业行动的智能分析和数据查询。所有API均支持JSON格式的请求和响应。
 
-**基础URL**: `http://localhost:8000`  
+**基础URL**: `http://localhost:8168`  
 **API版本**: v1  
 **内容类型**: `application/json`
 
@@ -619,7 +619,7 @@ def cached_analyze(action_type, stock_code, company_name=None):
 
 ```python
 class HKEXAnalyzer:
-    def __init__(self, base_url="http://localhost:8000"):
+    def __init__(self, base_url="http://localhost:8168"):
         self.base_url = base_url
         
     def analyze(self, action_type, stock_code, **kwargs):
@@ -662,7 +662,7 @@ batch_result = analyzer.batch_analyze([
 
 ```javascript
 class HKEXAnalyzer {
-    constructor(baseURL = 'http://localhost:8000') {
+    constructor(baseURL = 'http://localhost:8168') {
         this.baseURL = baseURL;
     }
     

@@ -45,6 +45,7 @@ import json
 from services.agents.base_agent import BaseExpertAgent, AgentCapability, AgentTask, AgentRole
 from services.tools import ClickHouseQueryTool, FinancialCalculator, VectorSearchTool
 from services.llm.siliconflow_chat import SiliconFlowChatClient
+from services.utils import to_clickhouse_format, to_milvus_format
 
 logger = logging.getLogger(__name__)
 
@@ -261,7 +262,7 @@ class RightsIssueExpert(BaseExpertAgent):
                 input_data = task.input_data or {}
                 return await self.compare_rights_issues(
                     stock_codes=input_data.get("stock_codes", []),
-                    timeframe_days=input_data.get("timeframe_days", 365)
+                    timeframe_days=input_data.get("timeframe_days", 3650)
                 )
             elif "市场时机" in task.title or "market_timing_analysis" in task.description:
                 # 市场时机分析
@@ -433,7 +434,7 @@ class RightsIssueExpert(BaseExpertAgent):
             logger.error(f"供股事件分析失败: {e}")
             return {"error": f"分析过程中发生错误: {str(e)}"}
     
-    async def compare_rights_issues(self, stock_codes: List[str], timeframe_days: int = 365) -> Dict[str, Any]:
+    async def compare_rights_issues(self, stock_codes: List[str], timeframe_days: int = 3650) -> Dict[str, Any]:
         """
         比较多个公司的供股事件 - 横向比较分析
         
@@ -563,15 +564,18 @@ class RightsIssueExpert(BaseExpertAgent):
     
     async def _get_rights_issue_data(self, stock_code: str, 
                                    announcement_date: str = None,
-                                   timeframe_days: int = 365) -> Optional[Dict[str, Any]]:
+                                   timeframe_days: int = 3650) -> Optional[Dict[str, Any]]:
         """获取供股基础数据"""
         try:
+            # 使用ClickHouse格式的股票代码
+            clickhouse_stock_code = to_clickhouse_format(stock_code)
+            
             if announcement_date:
                 # 查询特定日期的供股数据
                 query = f"""
                 SELECT *
-                FROM hkex_analysis.rights_issue 
-                WHERE stock_code = '{stock_code}' 
+                FROM rights_issue 
+                WHERE stock_code = '{clickhouse_stock_code}' 
                 AND announcement_date = '{announcement_date}'
                 ORDER BY announcement_date DESC
                 LIMIT 1
@@ -580,8 +584,8 @@ class RightsIssueExpert(BaseExpertAgent):
                 # 查询最近的供股数据
                 query = f"""
                 SELECT *
-                FROM hkex_analysis.rights_issue 
-                WHERE stock_code = '{stock_code}' 
+                FROM rights_issue 
+                WHERE stock_code = '{clickhouse_stock_code}' 
                 AND announcement_date >= today() - {timeframe_days}
                 ORDER BY announcement_date DESC
                 LIMIT 1
@@ -619,8 +623,9 @@ class RightsIssueExpert(BaseExpertAgent):
     async def _get_market_context(self, stock_code: str, company_name: str = None) -> Dict[str, Any]:
         """获取市场背景信息"""
         try:
-            # 搜索相关PDF文档
-            search_query = f"{stock_code} 供股"
+            # 搜索相关PDF文档（使用Milvus格式的股票代码）
+            milvus_stock_code = to_milvus_format(stock_code)
+            search_query = f"{milvus_stock_code} 供股"
             if company_name:
                 search_query += f" {company_name}"
             
@@ -958,16 +963,17 @@ class RightsIssueExpert(BaseExpertAgent):
             
             # 调用SiliconFlow API
             chat_client = SiliconFlowChatClient()
-            response = await chat_client.chat_completion(
+            from services.llm.siliconflow_chat import ChatMessage
+            response = await chat_client.chat(
                 messages=[
-                    {"role": "system", "content": self._system_prompt},
-                    {"role": "user", "content": f"{context}\n\n{prompt}"}
+                    ChatMessage(role="system", content=self._system_prompt),
+                    ChatMessage(role="user", content=f"{context}\n\n{prompt}")
                 ],
                 temperature=0.7,
                 max_tokens=2000
             )
             
-            return response.get("content", "分析生成失败")
+            return response.content if hasattr(response, 'content') else "分析生成失败"
             
         except Exception as e:
             logger.error(f"LLM调用失败: {e}")
