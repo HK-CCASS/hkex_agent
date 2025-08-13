@@ -385,13 +385,53 @@ class RightsIssueExpert(BaseExpertAgent):
     
     async def _calculate_dilution_effect(self, data: Dict[str, Any]) -> Dict[str, Any]:
         """
-        计算稀释效应
+        计算供股稀释效应 - 专业的股权稀释影响分析
+        
+        深入计算供股对现有股东权益的稀释影响，包括理论除权价、
+        股权稀释比例、每股净资产稀释和盈利稀释效应。结合LLM
+        增强分析和精确的数学计算，提供全面的稀释影响评估。
         
         Args:
-            data: 供股数据
-            
+            data (Dict[str, Any]): 供股相关数据，包含：
+                - stock_code: 股票代码
+                - rights_price: 供股价格
+                - current_price: 当前市价
+                - rights_ratio: 供股比例（如"1:5"）
+                - company_name: 公司名称（可选）
+                - total_shares: 现有股份总数（可选）
+                
         Returns:
-            稀释分析结果
+            Dict[str, Any]: 稀释分析结果，包含：
+                - analysis_type: "dilution_analysis"
+                - calculated_dilution_rate: 计算的稀释率（%）
+                - detailed_analysis: LLM提供的详细分析
+                - timestamp: 分析时间戳
+                
+        Raises:
+            Exception: 当LLM调用或计算过程失败时抛出异常
+            
+        Analysis Components:
+            1. 理论除权价：计算供股后的理论股价
+            2. 股权稀释比例：新股占总股本的比例
+            3. 每股净资产稀释：对净资产价值的影响
+            4. 盈利稀释效应：对每股收益的影响
+            5. 现有股东影响：量化对现有股东的具体影响
+            
+        Mathematical Formula:
+            稀释率 = 新股数量 / (现有股数 + 新股数量) × 100%
+            
+        Example:
+            >>> data = {
+            ...     "stock_code": "0700.HK",
+            ...     "rights_ratio": "1:5",  # 每5股配1股
+            ...     "current_price": 400.0,
+            ...     "rights_price": 320.0
+            ... }
+            >>> result = await expert._calculate_dilution_effect(data)
+            >>> print(f"稀释率: {result['calculated_dilution_rate']}%")
+            
+        Time Complexity: O(1) - 单次LLM调用和简单计算
+        Space Complexity: O(k) - k为LLM响应大小
         """
         prompt = f"""
 请计算供股的稀释效应：
@@ -435,13 +475,59 @@ class RightsIssueExpert(BaseExpertAgent):
     
     async def _generate_investment_advice(self, data: Dict[str, Any]) -> Dict[str, Any]:
         """
-        生成投资建议
+        生成专业投资建议 - 基于综合分析的供股投资决策支持
+        
+        基于供股条件、公司基本面、市场环境等多维度因素，通过AI增强
+        的专业分析，为投资者提供明确、可操作的投资建议。包含详细的
+        理由分析、风险评估和具体的操作指导。
         
         Args:
-            data: 供股数据
-            
+            data (Dict[str, Any]): 供股相关数据，包含：
+                - stock_code: 股票代码
+                - rights_price: 供股价格
+                - current_price: 当前市价
+                - rights_ratio: 供股比例
+                - company_name: 公司名称（可选）
+                - fund_purpose: 资金用途（可选）
+                - market_conditions: 市场环境数据（可选）
+                
         Returns:
-            投资建议
+            Dict[str, Any]: 投资建议结果，包含：
+                - analysis_type: "investment_advice"
+                - recommendation: 投资建议（参与/不参与/谨慎参与）
+                - reasoning: 详细理由分析
+                - risks: 风险提示列表
+                - actions: 具体操作建议
+                - confidence_level: 建议置信度
+                - timestamp: 分析时间戳
+                
+        Raises:
+            Exception: 当LLM调用或分析过程失败时抛出异常
+            
+        Decision Framework:
+            1. 供股条件评估：价格吸引力、认购比例合理性
+            2. 公司基本面分析：财务状况、发展前景、行业地位
+            3. 资金用途评估：用途合理性、预期回报率
+            4. 市场时机分析：市场环境、投资者情绪、板块表现
+            5. 风险收益比：量化风险因素与预期收益
+            
+        Recommendation Types:
+            - "参与": 强烈建议参与供股，预期正面回报
+            - "谨慎参与": 有条件参与，需要密切关注风险
+            - "不参与": 不建议参与，风险大于收益
+            
+        Example:
+            >>> data = {
+            ...     "stock_code": "0700.HK",
+            ...     "rights_price": 320.0,
+            ...     "current_price": 400.0,
+            ...     "fund_purpose": "扩大业务规模"
+            ... }
+            >>> advice = await expert._generate_investment_advice(data)
+            >>> print(advice["recommendation"])  # "参与"
+            
+        Time Complexity: O(1) - 单次LLM调用
+        Space Complexity: O(k) - k为分析结果大小
         """
         prompt = f"""
 基于以下供股信息，请提供专业的投资建议：
@@ -481,13 +567,61 @@ class RightsIssueExpert(BaseExpertAgent):
     
     async def _comparative_analysis(self, data: Dict[str, Any]) -> Dict[str, Any]:
         """
-        对比分析
+        历史案例对比分析 - 基于历史经验的供股模式分析
+        
+        将当前供股案例与历史类似案例进行多维度对比分析，
+        从历史经验中提取有价值的洞察和模式，为当前决策
+        提供基于历史数据的参考依据。
         
         Args:
-            data: 包含当前供股数据和历史数据
-            
+            data (Dict[str, Any]): 对比分析数据，包含：
+                - current: 当前供股案例数据
+                    - stock_code: 股票代码
+                    - rights_price: 供股价格
+                    - current_price: 现价
+                    - rights_ratio: 供股比例
+                - historical: 历史类似案例数据列表
+                    - 每个案例包含类似的字段结构
+                - comparison_criteria: 对比标准（可选）
+                
         Returns:
-            对比分析结果
+            Dict[str, Any]: 对比分析结果，包含：
+                - analysis_type: "comparative_analysis"
+                - comparison_result: 详细的对比分析报告
+                - similarity_scores: 相似度评分（如果计算）
+                - key_insights: 关键洞察和模式
+                - predictive_indicators: 预测性指标
+                - timestamp: 分析时间戳
+                
+        Raises:
+            Exception: 当LLM调用或数据处理失败时抛出异常
+            
+        Comparison Dimensions:
+            1. 供股条件：价格折让率、认购比例、条件设置
+            2. 市场表现：参与率、股价反应、交易量变化
+            3. 公司状况：财务指标、行业地位、发展阶段
+            4. 后续表现：股价走势、业绩变化、市场认知
+            5. 宏观环境：市场环境、政策背景、行业周期
+            
+        Analysis Framework:
+            - 定量对比：财务指标、价格参数、市场数据
+            - 定性对比：公司质地、市场环境、投资者情绪
+            - 模式识别：成功案例特征、失败案例警示
+            - 预测分析：基于历史模式的趋势预测
+            
+        Example:
+            >>> data = {
+            ...     "current": {"stock_code": "0700.HK", "rights_price": 320},
+            ...     "historical": [
+            ...         {"stock_code": "0700.HK", "rights_price": 280, "year": 2020},
+            ...         {"stock_code": "0700.HK", "rights_price": 300, "year": 2022}
+            ...     ]
+            ... }
+            >>> result = await expert._comparative_analysis(data)
+            >>> print(result["key_insights"])
+            
+        Time Complexity: O(n) where n=历史案例数量
+        Space Complexity: O(m) where m=分析结果大小
         """
         prompt = f"""
 请将当前供股案例与历史类似案例进行对比分析：
@@ -514,13 +648,69 @@ class RightsIssueExpert(BaseExpertAgent):
     
     async def _comprehensive_analysis(self, data: Dict[str, Any]) -> Dict[str, Any]:
         """
-        综合分析
+        综合分析 - 全方位的供股投资决策分析
+        
+        执行完整的供股分析流程，并发运行价格分析、稀释分析和投资建议
+        生成，然后综合所有分析结果，提供全面的投资决策支持。这是最
+        全面的分析模式，适用于重要的投资决策场景。
         
         Args:
-            data: 供股数据
-            
+            data (Dict[str, Any]): 供股相关数据，包含：
+                - stock_code: 股票代码
+                - rights_price: 供股价格
+                - current_price: 当前市价
+                - rights_ratio: 供股比例
+                - company_name: 公司名称（可选）
+                - event_date: 事件日期（可选）
+                - additional_data: 额外分析参数（可选）
+                
         Returns:
-            综合分析结果
+            Dict[str, Any]: 综合分析结果，包含：
+                - analysis_type: "comprehensive_analysis"
+                - stock_code: 股票代码
+                - company_name: 公司名称
+                - analysis_components: 各项分析结果
+                  - price_analysis: 价格分析结果
+                  - dilution_analysis: 稀释分析结果
+                  - investment_advice: 投资建议结果
+                - summary: 综合总结和最终建议
+                - key_findings: 关键发现
+                - final_recommendation: 最终投资建议
+                - confidence_score: 分析置信度
+                - timestamp: 分析时间戳
+                
+        Raises:
+            Exception: 当任何分析组件失败时抛出异常
+            
+        Analysis Workflow:
+            1. 并发执行：同时进行价格、稀释、投资建议分析
+            2. 结果汇总：整合所有分析组件的结果
+            3. 综合评估：基于所有结果生成综合总结
+            4. 最终建议：提供明确的投资建议和置信度
+            
+        Concurrency Benefits:
+            - 性能优化：并行执行多个分析任务
+            - 错误隔离：单个分析失败不影响其他分析
+            - 资源利用：充分利用异步处理能力
+            
+        Example:
+            >>> data = {
+            ...     "stock_code": "0700.HK",
+            ...     "rights_price": 320.0,
+            ...     "current_price": 400.0,
+            ...     "rights_ratio": "1:5",
+            ...     "company_name": "腾讯控股"
+            ... }
+            >>> result = await expert._comprehensive_analysis(data)
+            >>> print(result["final_recommendation"])
+            >>> print(result["confidence_score"])
+            
+        Error Handling:
+            使用return_exceptions=True确保部分分析失败时
+            其他分析仍能正常完成并返回结果
+            
+        Time Complexity: O(max(T1, T2, T3)) - 并发执行的最大时间
+        Space Complexity: O(R1 + R2 + R3) - 所有分析结果的总大小
         """
         # 并发执行各项分析
         import asyncio

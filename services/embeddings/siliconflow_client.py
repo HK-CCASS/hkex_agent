@@ -34,8 +34,8 @@ class SiliconFlowEmbeddingClient:
                  api_base: Optional[str] = None,
                  model: Optional[str] = None,
                  timeout: int = 30,
-                 max_retries: int = 3,
-                 rate_limit: int = 10):  # 每秒最大请求数
+                 max_retries: int = 8,
+                 rate_limit: int = 50):  # 每秒最大请求数
         """
         初始化客户端
         
@@ -56,13 +56,21 @@ class SiliconFlowEmbeddingClient:
         # 速率限制器
         self.throttler = Throttler(rate_limit=rate_limit, period=1.0)
         
-        # HTTP客户端配置
+        # HTTP客户端配置，使用更细粒度的超时设置
+        timeout_config = httpx.Timeout(
+            connect=15.0,  # 连接超时 - 增加到15秒以应对网络波动
+            read=self.timeout,  # 读取超时
+            write=5.0,  # 写入超时
+            pool=3.0  # 连接池超时
+        )
+        
         self.client = httpx.AsyncClient(
-            timeout=self.timeout,
+            timeout=timeout_config,
             headers={
                 "Authorization": f"Bearer {self.api_key}",
                 "Content-Type": "application/json"
-            }
+            },
+            limits=httpx.Limits(max_connections=20, max_keepalive_connections=15)
         )
         
         # 缓存 - 简单的内存缓存
@@ -70,6 +78,7 @@ class SiliconFlowEmbeddingClient:
         self._cache_enabled = True
         
         logger.info(f"初始化SiliconFlow嵌入客户端 - 模型: {self.model}, 速率限制: {rate_limit}/s")
+        logger.info(f"网络配置 - 连接超时: 15s, 读取超时: {self.timeout}s, 最大重试: {self.max_retries}次, keepalive: 15")
     
     async def embed_text(self, text: str, use_cache: bool = True) -> List[float]:
         """
@@ -235,8 +244,10 @@ class SiliconFlowEmbeddingClient:
                     raise
                     
             except (httpx.RequestError, asyncio.TimeoutError) as e:
-                wait_time = min(2 ** attempt, 30)
-                logger.warning(f"网络错误: {e}，等待 {wait_time} 秒后重试...")
+                wait_time = min(0.5 + attempt, 8)  # 更快的重试：0.5,1.5,2.5,3.5...最大8秒  
+                error_detail = str(e) if str(e) else f"{type(e).__name__}"
+                error_type = "连接失败" if isinstance(e, httpx.ConnectError) else "读取超时" if isinstance(e, asyncio.TimeoutError) else "网络错误"
+                logger.warning(f"{error_type}({error_detail})，等待 {wait_time:.1f}s 后第 {attempt + 2} 次尝试...")
                 await asyncio.sleep(wait_time)
                 
             except Exception as e:

@@ -48,8 +48,8 @@ class VectorSearchTool:
     """
     
     def __init__(self,
-                 milvus_host: str = "localhost",
-                 milvus_port: int = 19530,
+                 milvus_host: str = None,
+                 milvus_port: int = None,
                  collection_name: str = "pdf_embeddings_v2"):
         """
         初始化向量搜索工具
@@ -59,8 +59,11 @@ class VectorSearchTool:
             milvus_port: Milvus端口
             collection_name: 集合名称
         """
-        self.milvus_host = milvus_host
-        self.milvus_port = milvus_port
+        # 导入settings获取配置
+        from config.settings import settings
+        
+        self.milvus_host = milvus_host or settings.milvus_host
+        self.milvus_port = milvus_port or settings.milvus_port
         self.collection_name = collection_name
         
         # 初始化嵌入客户端
@@ -70,7 +73,7 @@ class VectorSearchTool:
         self.collection = None
         self._connected = False
         
-        logger.info(f"向量搜索工具初始化: {milvus_host}:{milvus_port}")
+        logger.info(f"向量搜索工具初始化: {self.milvus_host}:{self.milvus_port}")
     
     async def connect(self) -> bool:
         """连接到Milvus"""

@@ -62,18 +62,18 @@ class Settings(BaseSettings):
     siliconflow_api_key: str = "sk-lrancbwvohhxojnrgicnosvaaftbuhpkqffztqouigpftefr"
     siliconflow_api_base: str = "https://api.siliconflow.cn/v1"
     siliconflow_embedding_model: str = "Qwen/Qwen3-Embedding-8B"
-    siliconflow_chat_model: str = "Qwen/Qwen2.5-72B-Instruct"
+    siliconflow_chat_model: str = "deepseek-ai/DeepSeek-V3"
     
     # ClickHouse 配置 - 时序数据存储
     clickhouse_host: str = "localhost"
-    clickhouse_port: int = 9010
+    clickhouse_port: int = 8124  # HTTP端口，对应Docker的8123
     clickhouse_database: str = "hkex_analysis"
-    clickhouse_user: str = "default"
-    clickhouse_password: str = ""
+    clickhouse_user: str = "root"  # 与Docker配置一致
+    clickhouse_password: str = "123456"  # 与Docker配置一致
     
     # Milvus 配置 - 向量数据库
     milvus_host: str = "localhost"
-    milvus_port: int = 19531
+    milvus_port: int = 19531  # 与Docker配置一致
     milvus_user: Optional[str] = None
     milvus_password: Optional[str] = None
     
@@ -85,7 +85,7 @@ class Settings(BaseSettings):
     
     # API 配置 - FastAPI服务器设置
     api_host: str = "0.0.0.0"
-    api_port: int = 8000
+    api_port: int = 8168
     api_title: str = "HKEX Multi-Agent Analysis System"
     api_version: str = "2.0.0"
     

@@ -40,6 +40,7 @@ import re
 from services.agents.base_agent import BaseExpertAgent, AgentCapability, AgentTask, AgentRole
 from services.tools import ClickHouseQueryTool, FinancialCalculator, VectorSearchTool
 from services.llm.siliconflow_chat import SiliconFlowChatClient
+from services.utils import to_clickhouse_format, to_milvus_format
 
 logger = logging.getLogger(__name__)
 
@@ -553,15 +554,15 @@ class ConsolidationExpert(BaseExpertAgent):
             return {"error": f"分析过程中发生错误: {str(e)}"}
     
     async def _get_consolidation_data(self, stock_code: str, 
-                                   effective_date: str = None,
-                                   timeframe_days: int = 365) -> Optional[Dict[str, Any]]:
+                                      effective_date: str = None,
+                                      timeframe_days: int = 3650) -> Optional[Dict[str, Any]]:
         """获取合股基础数据"""
         try:
             if effective_date:
                 # 查询特定日期的合股数据
                 query = f"""
                 SELECT *
-                FROM hkex_analysis.consolidation 
+                FROM consolidation 
                 WHERE stock_code = '{stock_code}' 
                 AND effective_date = '{effective_date}'
                 ORDER BY announcement_date DESC
@@ -572,7 +573,7 @@ class ConsolidationExpert(BaseExpertAgent):
                 # 查询最近的合股数据
                 query = f"""
                 SELECT *
-                FROM hkex_analysis.consolidation 
+                FROM consolidation 
                 WHERE stock_code = '{stock_code}' 
                 AND announcement_date >= today() - {timeframe_days}
                 ORDER BY announcement_date DESC
@@ -768,8 +769,9 @@ class ConsolidationExpert(BaseExpertAgent):
     async def _get_market_context(self, stock_code: str, company_name: str = None) -> Dict[str, Any]:
         """获取市场背景信息"""
         try:
-            # 搜索相关PDF文档
-            search_query = f"{stock_code} 合股"
+            # 搜索相关PDF文档（使用Milvus格式的股票代码）
+            milvus_stock_code = to_milvus_format(stock_code)
+            search_query = f"{milvus_stock_code} 合股"
             if company_name:
                 search_query += f" {company_name}"
             
@@ -1125,14 +1127,14 @@ class ConsolidationExpert(BaseExpertAgent):
             full_prompt = f"{self.system_prompt}\n\n上下文信息：\n{context}\n\n分析要求：\n{prompt}"
             
             # 调用LLM
-            response = await client.chat_completion(
-                messages=[{"role": "user", "content": full_prompt}],
-                model="Qwen/Qwen2.5-72B-Instruct",
+            from services.llm.siliconflow_chat import ChatMessage
+            response = await client.chat(
+                messages=[ChatMessage(role="user", content=full_prompt)],
                 temperature=0.7,
                 max_tokens=4000
             )
             
-            return response.get("content", "分析生成失败")
+            return response.content if hasattr(response, 'content') else "分析生成失败"
             
         except Exception as e:
             logger.error(f"LLM调用失败: {e}")

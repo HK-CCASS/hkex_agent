@@ -701,6 +701,207 @@ async def get_market_insights(
         raise HTTPException(status_code=500, detail=f"获取洞察过程中发生错误: {str(e)}")
 
 
+class CustomWorkflowRequest(BaseModel):
+    """
+    自定义工作流分析请求的数据模型
+    
+    定义了自定义工作流API的输入参数结构，包含完整的工作流配置选项
+    """
+    action_type: str
+    stock_code: str
+    company_name: Optional[str] = None
+    event_date: Optional[str] = None
+    
+    # 工作流配置
+    workflow_name: Optional[str] = "custom_analysis"
+    description: Optional[str] = "自定义多Agent分析工作流"
+    enabled_agents: List[str] = ["rights_issue", "placement", "consolidation", "summary"]
+    execution_mode: str = "parallel"  # "parallel" 或 "sequential"
+    max_retries: int = 2
+    
+    # 全局配置
+    global_context: Optional[str] = None
+    
+    # Agent特定配置
+    agent_configs: Optional[Dict[str, Dict[str, Any]]] = None
+
+
+@app.post("/api/v1/analyze/custom-workflow")
+async def custom_workflow_analysis(
+    request: CustomWorkflowRequest,
+    coordinator: MultiAgentCoordinator = Depends(get_coordinator)
+):
+    """
+    自定义工作流分析API端点 - 完全可配置的多Agent工作流
+    
+    这是一个高度可定制的分析接口，允许用户完全控制Agent的调用顺序、
+    提示词、分析问题等。支持并行和顺序执行模式，以及每个Agent的
+    独立配置。
+    
+    主要特性：
+    - 🎛️ 完全可配置的Agent选择和执行顺序
+    - 💬 自定义提示词和分析问题
+    - 🔄 支持并行和顺序执行模式
+    - 🎯 Agent级别的个性化配置
+    - 📝 全局上下文注入支持
+    
+    Args:
+        request (CustomWorkflowRequest): 自定义工作流请求，包含：
+            - action_type: 企业行动类型
+            - stock_code: 股票代码
+            - company_name: 公司名称（可选）
+            - event_date: 事件日期（可选）
+            - workflow_name: 工作流名称
+            - enabled_agents: 启用的Agent列表
+            - execution_mode: 执行模式（parallel/sequential）
+            - global_context: 全局上下文
+            - agent_configs: Agent特定配置
+            
+    Returns:
+        Dict[str, Any]: 自定义工作流分析结果，包含：
+            - success: 分析是否成功
+            - timestamp: 分析时间戳
+            - workflow_metadata: 工作流元数据
+            - agent_results: 各Agent分析结果
+            - quality_metrics: 质量评估指标
+            
+    Example:
+        POST /api/v1/analyze/custom-workflow
+        Body: {
+            "action_type": "rights_issue",
+            "stock_code": "00700",
+            "workflow_name": "深度供股分析",
+            "enabled_agents": ["rights_issue", "market", "summary"],
+            "execution_mode": "sequential",
+            "global_context": "关注稀释影响和市场反应",
+            "agent_configs": {
+                "rights_issue": {
+                    "system_prompt": "你是供股分析专家，特别关注稀释效应",
+                    "user_question": "这次供股的稀释影响有多大？",
+                    "context_prompt": "请重点分析对现有股东的影响"
+                }
+            }
+        }
+    """
+    try:
+        # 验证输入
+        if request.action_type not in ['rights_issue', 'placement', 'consolidation']:
+            raise HTTPException(
+                status_code=400, 
+                detail=f"不支持的企业行动类型: {request.action_type}"
+            )
+        
+        if not request.stock_code or len(request.stock_code) < 4:
+            raise HTTPException(status_code=400, detail="股票代码格式不正确")
+        
+        # 验证Agent类型
+        valid_agents = ["rights_issue", "placement", "consolidation", "market", "summary"]
+        invalid_agents = [agent for agent in request.enabled_agents if agent not in valid_agents]
+        if invalid_agents:
+            raise HTTPException(
+                status_code=400,
+                detail=f"不支持的Agent类型: {invalid_agents}. 支持的类型: {valid_agents}"
+            )
+        
+        logger.info(f"收到自定义工作流分析请求: {request.workflow_name} - {request.action_type} - {request.stock_code}")
+        
+        # 构建工作流配置
+        from services.workflows.custom_workflow import CustomWorkflowConfig, AgentType, AgentConfig, CustomPromptConfig
+        
+        # 转换Agent类型
+        agent_types = []
+        for agent_str in request.enabled_agents:
+            agent_types.append(AgentType(agent_str))
+        
+        # 构建Agent配置
+        agents = []
+        for agent_type in agent_types:
+            # 获取Agent特定配置
+            agent_config_data = request.agent_configs.get(agent_type.value, {}) if request.agent_configs else {}
+            
+            # 设置依赖关系
+            depends_on = []
+            priority = 1
+            if agent_type == AgentType.SUMMARY:
+                depends_on = [a for a in agent_types if a != AgentType.SUMMARY]
+                priority = 2
+            
+            custom_prompts = CustomPromptConfig(
+                system_prompt=agent_config_data.get("system_prompt"),
+                user_question=agent_config_data.get("user_question"),
+                context_prompt=agent_config_data.get("context_prompt"),
+                output_format=agent_config_data.get("output_format")
+            )
+            
+            agent_config = AgentConfig(
+                agent_type=agent_type,
+                enabled=True,
+                custom_prompts=custom_prompts,
+                priority=priority,
+                depends_on=depends_on
+            )
+            agents.append(agent_config)
+        
+        workflow_config = CustomWorkflowConfig(
+            workflow_name=request.workflow_name,
+            description=request.description,
+            agents=agents,
+            global_context=request.global_context,
+            execution_mode=request.execution_mode,
+            quality_check_enabled=True,
+            max_retries=request.max_retries,
+            timeout_seconds=600
+        )
+        
+        # 执行自定义工作流分析
+        result = await coordinator.custom_workflow_analysis(
+            action_type=request.action_type,
+            stock_code=request.stock_code,
+            workflow_config=workflow_config,
+            company_name=request.company_name,
+            event_date=request.event_date
+        )
+        
+        # 清理结果以避免序列化问题
+        clean_result = {
+            "analysis_type": result.get("analysis_type"),
+            "action_type": result.get("action_type"),
+            "stock_code": result.get("stock_code"),
+            "company_name": result.get("company_name"),
+            "analysis_time": result.get("analysis_time"),
+            "analysis_status": result.get("analysis_status")
+        }
+        
+        # 添加工作流结果的简化版本
+        if "workflow_result" in result:
+            workflow_result = result["workflow_result"]
+            clean_result["workflow_result"] = {
+                "workflow_status": workflow_result.get("workflow_status"),
+                "agent_results": workflow_result.get("agent_results", {}),
+                "quality_metrics": workflow_result.get("quality_metrics"),
+                "workflow_metadata": workflow_result.get("final_recommendation", {}).get("workflow_metadata")
+            }
+        
+        return {
+            "success": True,
+            "timestamp": datetime.now().isoformat(),
+            "request_summary": {
+                "workflow_name": request.workflow_name,
+                "action_type": request.action_type,
+                "stock_code": request.stock_code,
+                "enabled_agents": request.enabled_agents,
+                "execution_mode": request.execution_mode
+            },
+            "result": clean_result
+        }
+        
+    except HTTPException:
+        raise
+    except Exception as e:
+        logger.error(f"自定义工作流分析失败: {e}")
+        raise HTTPException(status_code=500, detail=f"自定义工作流分析过程中发生错误: {str(e)}")
+
+
 @app.get("/api/v1/system/status")
 async def get_system_status(coordinator: MultiAgentCoordinator = Depends(get_coordinator)):
     """获取系统状态"""
@@ -781,7 +982,7 @@ if __name__ == "__main__":
     
     配置说明：
     - host="0.0.0.0": 允许外部访问
-    - port=8000: 默认端口
+    - port=8168: 默认端口
     - reload=True: 开发模式，文件变更时自动重载
     - log_level="info": 日志级别
     
@@ -797,7 +998,8 @@ if __name__ == "__main__":
     uvicorn.run(
         "main:app",
         host="0.0.0.0",
-        port=8000,
+        port=8168,
         reload=True,  # 开发模式
+        reload_dirs=["./services", "./config", "./scripts", "./sql", "./main.py"],  # 排除volumes目录
         log_level="info"
     )

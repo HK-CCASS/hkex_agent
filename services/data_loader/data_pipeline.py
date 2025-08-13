@@ -3,14 +3,13 @@
 统一管理CSV解析和ClickHouse数据加载的完整流程
 """
 
-import asyncio
 import logging
-from typing import Dict, Any, Optional
-from pathlib import Path
 import time
+from pathlib import Path
+from typing import Dict, Any
 
-from .csv_parser import CSVEventParser
 from .clickhouse_loader import ClickHouseLoader
+from .csv_parser import CSVEventParser
 
 logger = logging.getLogger(__name__)
 

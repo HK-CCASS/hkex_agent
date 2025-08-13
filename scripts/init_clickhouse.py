@@ -17,6 +17,8 @@ logger = logging.getLogger(__name__)
 # ClickHouse HTTP接口配置
 CLICKHOUSE_HOST = "localhost"
 CLICKHOUSE_PORT = 8124
+CLICKHOUSE_USER = "root"
+CLICKHOUSE_PASSWORD = "123456"
 CLICKHOUSE_URL = f"http://{CLICKHOUSE_HOST}:{CLICKHOUSE_PORT}"
 
 async def execute_sql_file(file_path: Path) -> bool:
@@ -43,6 +45,7 @@ async def execute_sql_file(file_path: Path) -> bool:
                         CLICKHOUSE_URL,
                         data=sql,
                         headers={"Content-Type": "text/plain"},
+                        auth=(CLICKHOUSE_USER, CLICKHOUSE_PASSWORD),
                         timeout=30
                     )
                     

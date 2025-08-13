@@ -256,9 +256,9 @@ class SiliconFlowChatClient:
                  api_key: Optional[str] = None,
                  api_base: Optional[str] = None,
                  model: Optional[str] = None,
-                 timeout: int = 60,
-                 max_retries: int = 3,
-                 rate_limit: int = 10):  # 每秒最大请求数
+                 timeout: int = 888,
+                 max_retries: int = 6,
+                 rate_limit: int = 1000):  # 每秒最大请求数
         """
         初始化SiliconFlow LLM客户端 - 完整的客户端配置和资源准备
         
