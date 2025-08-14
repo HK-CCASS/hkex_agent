@@ -32,7 +32,7 @@ async def main():
     parser = argparse.ArgumentParser(description='处理港交所PDF文档')
     parser.add_argument('--stock-codes', nargs='+', help='指定股票代码列表')
     parser.add_argument('--max-files', type=int, help='最大处理文件数量')
-    parser.add_argument('--pdf-dir', default='hkexannpdf', help='PDF文档目录')
+    parser.add_argument('--pdf-dir', default='/Users/ericp/PycharmProjects/hkex_agent/hekxannpdf', help='PDF文档目录')
     parser.add_argument('--batch-size', type=int, default=15, help='向量化批次大小')
     parser.add_argument('--max-concurrent', type=int, default=10, help='最大并发数')
     parser.add_argument('--test-mode', action='store_true', help='测试模式（处理少量文件）')
