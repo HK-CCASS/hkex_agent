@@ -1,0 +1,106 @@
+{
+  "success": true,
+  "timestamp": "2025-08-13T16:36:40.789540",
+  "request_summary": {
+    "workflow_name": "结果显示测试",
+    "action_type": "rights_issue",
+    "stock_code": "00339",
+    "enabled_agents": [
+      "rights_issue"
+    ],
+    "execution_mode": "parallel"
+  },
+  "result": {
+    "analysis_type": "custom_workflow",
+    "action_type": "rights_issue",
+    "stock_code": "00339",
+    "company_name": "中国科创产业投资",
+    "analysis_time": "2025-08-13T16:36:40.789503",
+    "analysis_status": "completed",
+    "workflow_result": {
+      "workflow_status": "completed",
+      "agent_results": {
+        "rights_issue": {
+          "event_summary": {
+            "stock_code": "00339",
+            "company_name": "中國科創產業投資",
+            "announcement_date": "2025-05-09",
+            "status": "供股完成",
+            "analysis_time": "2025-08-13T16:36:40.779161"
+          },
+          "rights_details": {
+            "rights_price": 0.07,
+            "rights_ratio": "2:1",
+            "current_price": 0.285,
+            "price_discount": null,
+            "underwriter": "-",
+            "key_dates": {
+              "ex_rights_date": "2025-05-15",
+              "trading_period": "None 至 None",
+              "final_payment_date": "2025-06-23",
+              "allotment_date": "2025-07-09"
+            }
+          },
+          "financial_analysis": {},
+          "market_context": {
+            "related_documents": 3,
+            "key_announcements": [
+              {
+                "content_preview": "v\n第 1 頁 共 6 頁\n1.3.0\n\n翌日披露報表 \n(股份發行人 ── 已發行股份或庫存股份變動、股份購回及/或在場内出售庫存股份)\n\n表格類別：\n股票\n狀態：\n新提交\n\n公司名稱：\n中國科創產業投資集團有限公司\n\n呈交日期：\n2025年7月8日\n\n如上市發行人的已發行股份或庫存股份出現變動而須根據《香港聯合交易所有限公司（「香港聯交所」）證券上市規則》(「《主板上市規則》」)第13.25A",
+                "relevance_score": 0.305278480052948,
+                "document_type": "翌日披露報表"
+              },
+              {
+                "content_preview": "香港交易及結算所有限公司及香港聯合交易所有限公司對本公告的內容概不負責，\n對其準確性或完整性亦不發表任何聲明，並明確表示，概不對因本公告全部或任\n何部分內容而產生或因倚賴該等內容而引致的任何損失承擔任何責任。\n\n本公告僅供參考，並不構成收購、購買或認購本公司任何證券之邀請或要約。\n\n核心經濟投資集團有限公司）\n（前稱為Core Economy Investment Group Limited\n\n（",
+                "relevance_score": 0.3069511651992798,
+                "document_type": "配發結果"
+              },
+              {
+                "content_preview": "Yours faithfully,  \nFor and on behalf of \nChina Sci-Tech Industrial Investment Group Limited\n\n核心經濟投資集團有限公司）\n（前稱為Core Economy Investment Group Limited\n\n（於百慕達存續之有限公司）\n（股份代號：339）\n\nChina Sci-Tech Industri",
+                "relevance_score": 0.3115602731704712,
+                "document_type": "上市文件"
+              }
+            ],
+            "market_sentiment": "neutral"
+          },
+          "similar_cases": [],
+          "ai_analysis": "### **中国科創產業投資（00339.HK）供股事件专业分析报告**  \n\n#### **1. 价格分析**  \n- **供股价格折让率**：  \n  供股价为0.07港元，当前市价0.285港元，折让幅度达 **75.44%**（计算方式：1-0.07/0.285）。  \n  - **合理性评估**：  \n    75%的折让幅度极高，远超港股市场常见供股折让（通常10%-30%）。如此高的折让可能意味着：  \n    - 公司急需资金，需大幅折让吸引股东参与  \n    - 市场对公司基本面缺乏信心，供股价格需大幅低于市价才能确保认购  \n\n- **理论除权价（TERP）计算**：  \n  采用 **2:1供股比例**，假设100%认购：  \n  ```\n  TERP = (2×0.285 + 1×0.07) / (2+1) ≈ 0.213港元  \n  ```  \n  即供股完成后，理论股价应调整至 **0.213港元**（较现价下跌 **25.26%**）。  \n\n- **市场吸引力**：  \n  由于折让极高，短期可能吸引套利资金参与供股（如低价认购后在市场抛售），但长期需评估公司资金用途及未来盈利能力。  \n\n---  \n\n#### **2. 财务影响**  \n- **稀释效应**：  \n  - 供股比例2:1，意味着股东每持2股需认购1股，否则股权将被稀释。  \n  - **完全稀释后总股本增加50%**（假设100%认购），若股东不参与，权益将被大幅摊薄。  \n\n- **财务结构影响**：  \n  - 若成功集资，公司账面现金增加，可能改善短期流动性。  \n  - 但若资金用途不明确或用于偿还债务，而非高回报项目，则长期增长仍存疑。  \n\n---  \n\n#### **3. 市场比较**  \n- **类似案例稀少**：  \n  本次供股折让高达75%，在港股市场较为罕见。通常高折让供股多见于：  \n  - 小型股或流动性较差的股票  \n  - 财务状况紧张的公司  \n  - 市场对公司前景持悲观态度  \n\n- **市场情绪中性**：  \n  目前市场反应尚未出现剧烈波动，但高折让可能引发后续抛售压力（特别是除权后）。  \n\n---  \n\n#### **4. 风险评估**  \n- **主要风险**：  \n  - **高折让导致股价下跌**：除权后股价可能进一步承压。  \n  - **资金用途不透明**：若公司未明确说明资金用途，市场信心可能继续走低。  \n  - **流动性风险**：供股后流通股增加，但若市场承接力不足，股价可能持续低迷。  \n  - **股东参与率低**：若大股东不包销，可能导致供股失败或股价剧烈波动。  \n\n---  \n\n#### **5. 投资建议**  \n- **短线交易者**：  \n  - 可考虑参与供股（0.07港元）并在除权后套利，但需警惕市场抛售压力。  \n  - 关注除权后0.213港元附近的技术支撑位。  \n\n- **现有股东**：  \n  - **必须参与供股**，否则股权将被大幅稀释。  \n  - 若对公司长期前景无信心，可考虑在供股权交易市场卖出供股权（如有）。  \n\n- **长期投资者**：  \n  - 需密切关注公司供股后的资金用途及业务发展计划。  \n  - 若公司无明确转型或增长策略，谨慎观望。  \n\n---  \n\n### **结论**  \n本次供股折让极高（75%），短期可能吸引套利资金，但长期需评估公司基本面。现有股东若不参与将面临严重稀释，建议密切关注供股进展及市场反应。  \n\n**风险提示**：高折让供股可能导致股价短期剧烈波动，投资者需谨慎评估自身风险承受能力。",
+          "investment_recommendation": {
+            "overall_recommendation": "谨慎评估",
+            "reasoning": "供股价格无折让优势，需要深入分析供股用途和价值",
+            "risk_level": "高",
+            "participation_strategies": {
+              "conservative_investor": "建议部分参与，控制风险敞口",
+              "aggressive_investor": "可以积极参与，把握折让机会",
+              "value_investor": "重点关注供股用途和长期价值创造"
+            },
+            "key_considerations": [
+              "关注供股资金用途",
+              "评估公司基本面变化",
+              "考虑市场整体环境",
+              "注意供股时间安排"
+            ]
+          }
+        }
+      },
+      "quality_metrics": null,
+      "workflow_metadata": {
+        "workflow_name": "结果显示测试",
+        "execution_mode": "parallel",
+        "stock_code": "00339",
+        "company_name": "中国科创产业投资",
+        "action_type": "rights_issue",
+        "event_date": null,
+        "completion_time": "2025-08-13T16:36:40.788177",
+        "completed_steps": [
+          "initialize",
+          "validate_config",
+          "execute_agents",
+          "quality_check",
+          "generate_summary",
+          "finalize_results"
+        ]
+      }
+    }
+  }
+}

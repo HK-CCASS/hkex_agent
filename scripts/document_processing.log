@@ -1,0 +1,31 @@
+2025-08-13 18:07:22,827 - __main__ - INFO - 🚀 启动PDF文档处理脚本
+2025-08-13 18:07:22,827 - __main__ - INFO - 📁 PDF目录: hkexannpdf
+2025-08-13 18:07:22,827 - __main__ - INFO - 📊 批次大小: 15
+2025-08-13 18:07:22,827 - __main__ - INFO - ⚡ 最大并发: 10
+2025-08-13 18:07:22,828 - services.document_processor.pdf_parser - INFO - 港交所PDF解析器初始化完成
+2025-08-13 18:07:22,828 - services.document_processor.vectorizer - INFO - 初始化文档向量化处理器 - 集合: pdf_embeddings_v2, 批大小: 15
+2025-08-13 18:07:22,828 - services.document_processor.pipeline - INFO - 文档处理管道初始化完成:
+2025-08-13 18:07:22,828 - services.document_processor.pipeline - INFO -   PDF目录: hkexannpdf
+2025-08-13 18:07:22,828 - services.document_processor.pipeline - INFO -   集合名称: pdf_embeddings_v2
+2025-08-13 18:07:22,828 - services.document_processor.pipeline - INFO -   批次大小: 15
+2025-08-13 18:07:22,828 - services.document_processor.pipeline - INFO -   最大并发: 10
+2025-08-13 18:07:22,828 - services.document_processor.pipeline - INFO - 🚀 启动文档处理管道
+2025-08-13 18:07:22,828 - services.document_processor.pipeline - INFO - 📊 测试向量化功能...
+2025-08-13 18:07:22,828 - services.document_processor.vectorizer - INFO - 测试向量化功能...
+2025-08-13 18:07:22,863 - services.embeddings.siliconflow_client - INFO - 初始化SiliconFlow嵌入客户端 - 模型: Qwen/Qwen3-Embedding-8B, 速率限制: 50/s
+2025-08-13 18:07:22,863 - services.embeddings.siliconflow_client - INFO - 网络配置 - 连接超时: 15s, 读取超时: 30s, 最大重试: 8次, keepalive: 15
+2025-08-13 18:07:23,075 - httpx - INFO - HTTP Request: POST https://api.siliconflow.cn/v1/embeddings "HTTP/1.1 200 OK"
+2025-08-13 18:07:23,121 - services.document_processor.vectorizer - INFO - ✅ 向量化测试成功
+2025-08-13 18:07:23,121 - services.document_processor.pipeline - INFO - ✅ 向量化功能测试成功
+2025-08-13 18:07:23,121 - services.document_processor.pipeline - INFO - 📁 扫描PDF文件...
+2025-08-13 18:07:23,121 - services.document_processor.pipeline - INFO - 扫描PDF文件: hkexannpdf
+2025-08-13 18:07:23,121 - services.document_processor.pipeline - ERROR - PDF目录不存在: hkexannpdf
+2025-08-13 18:07:23,121 - services.document_processor.pipeline - WARNING - 未发现可处理的PDF文件
+2025-08-13 18:07:23,121 - __main__ - INFO - 🎉 处理完成!
+2025-08-13 18:07:23,121 - __main__ - INFO - 📊 统计信息:
+2025-08-13 18:07:23,121 - __main__ - INFO -   总文件: 0
+2025-08-13 18:07:23,121 - __main__ - INFO -   成功: 0
+2025-08-13 18:07:23,121 - __main__ - INFO -   失败: 0
+2025-08-13 18:07:23,121 - __main__ - INFO -   向量化chunks: 0
+2025-08-13 18:07:23,121 - __main__ - INFO -   跳过chunks: 0
+2025-08-13 18:07:23,121 - __main__ - INFO -   总耗时: 0.00秒

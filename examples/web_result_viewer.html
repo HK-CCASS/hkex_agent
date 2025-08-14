@@ -1,0 +1,377 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>HKEX 多Agent分析结果查看器</title>
+    <style>
+        body {
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            line-height: 1.6;
+            margin: 0;
+            padding: 20px;
+            background-color: #f5f5f5;
+        }
+        .container {
+            max-width: 1200px;
+            margin: 0 auto;
+            background: white;
+            padding: 30px;
+            border-radius: 10px;
+            box-shadow: 0 2px 10px rgba(0,0,0,0.1);
+        }
+        h1 {
+            color: #2c3e50;
+            text-align: center;
+            border-bottom: 3px solid #3498db;
+            padding-bottom: 10px;
+        }
+        .workflow-form {
+            background: #ecf0f1;
+            padding: 20px;
+            border-radius: 8px;
+            margin-bottom: 20px;
+        }
+        .form-group {
+            margin-bottom: 15px;
+        }
+        label {
+            display: block;
+            margin-bottom: 5px;
+            font-weight: bold;
+            color: #34495e;
+        }
+        input, select, textarea {
+            width: 100%;
+            padding: 10px;
+            border: 1px solid #bdc3c7;
+            border-radius: 4px;
+            font-size: 14px;
+        }
+        textarea {
+            height: 100px;
+            resize: vertical;
+        }
+        .btn {
+            background: #3498db;
+            color: white;
+            padding: 12px 24px;
+            border: none;
+            border-radius: 4px;
+            cursor: pointer;
+            font-size: 16px;
+            margin-right: 10px;
+        }
+        .btn:hover {
+            background: #2980b9;
+        }
+        .btn-success {
+            background: #27ae60;
+        }
+        .btn-success:hover {
+            background: #229954;
+        }
+        .result-container {
+            margin-top: 30px;
+            padding: 20px;
+            background: #fff;
+            border: 1px solid #ddd;
+            border-radius: 8px;
+        }
+        .agent-result {
+            background: #f8f9fa;
+            border-left: 4px solid #3498db;
+            padding: 15px;
+            margin: 15px 0;
+            border-radius: 0 4px 4px 0;
+        }
+        .agent-title {
+            font-weight: bold;
+            color: #2c3e50;
+            font-size: 18px;
+            margin-bottom: 10px;
+        }
+        .quality-metrics {
+            background: #e8f6f3;
+            border: 1px solid #52c41a;
+            padding: 15px;
+            border-radius: 4px;
+            margin: 15px 0;
+        }
+        .error-message {
+            background: #fff5f5;
+            border: 1px solid #e53e3e;
+            color: #e53e3e;
+            padding: 15px;
+            border-radius: 4px;
+            margin: 15px 0;
+        }
+        .loading {
+            text-align: center;
+            color: #7f8c8d;
+            font-style: italic;
+            padding: 20px;
+        }
+        .json-view {
+            background: #2d3748;
+            color: #e2e8f0;
+            padding: 15px;
+            border-radius: 4px;
+            overflow-x: auto;
+            font-family: 'Courier New', monospace;
+            white-space: pre-wrap;
+            max-height: 400px;
+            overflow-y: auto;
+        }
+        .checkbox-group {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 15px;
+        }
+        .checkbox-item {
+            display: flex;
+            align-items: center;
+            gap: 5px;
+        }
+        .checkbox-item input[type="checkbox"] {
+            width: auto;
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <h1>🎯 HKEX 多Agent分析结果查看器</h1>
+        
+        <div class="workflow-form">
+            <h3>📋 配置分析工作流</h3>
+            
+            <div class="form-group">
+                <label for="stockCode">股票代码:</label>
+                <input type="text" id="stockCode" value="00339" placeholder="例如: 00339">
+            </div>
+            
+            <div class="form-group">
+                <label for="companyName">公司名称:</label>
+                <input type="text" id="companyName" value="中国科创产业投资" placeholder="例如: 腾讯控股">
+            </div>
+            
+            <div class="form-group">
+                <label for="actionType">行动类型:</label>
+                <select id="actionType">
+                    <option value="rights_issue">供股 (Rights Issue)</option>
+                    <option value="placement">配股 (Placement)</option>
+                    <option value="consolidation">合股 (Consolidation)</option>
+                </select>
+            </div>
+            
+            <div class="form-group">
+                <label for="workflowName">工作流名称:</label>
+                <input type="text" id="workflowName" value="Web端快速分析" placeholder="自定义工作流名称">
+            </div>
+            
+            <div class="form-group">
+                <label>启用的Agent:</label>
+                <div class="checkbox-group">
+                    <div class="checkbox-item">
+                        <input type="checkbox" id="rightsIssue" value="rights_issue" checked>
+                        <label for="rightsIssue">供股专家</label>
+                    </div>
+                    <div class="checkbox-item">
+                        <input type="checkbox" id="placement" value="placement">
+                        <label for="placement">配股专家</label>
+                    </div>
+                    <div class="checkbox-item">
+                        <input type="checkbox" id="consolidation" value="consolidation">
+                        <label for="consolidation">合股专家</label>
+                    </div>
+                    <div class="checkbox-item">
+                        <input type="checkbox" id="market" value="market" checked>
+                        <label for="market">市场专家</label>
+                    </div>
+                    <div class="checkbox-item">
+                        <input type="checkbox" id="summary" value="summary">
+                        <label for="summary">汇总专家</label>
+                    </div>
+                </div>
+            </div>
+            
+            <div class="form-group">
+                <label for="executionMode">执行模式:</label>
+                <select id="executionMode">
+                    <option value="parallel">并行执行</option>
+                    <option value="sequential">顺序执行</option>
+                </select>
+            </div>
+            
+            <div class="form-group">
+                <label for="description">描述 (可选):</label>
+                <textarea id="description" placeholder="工作流描述..."></textarea>
+            </div>
+            
+            <button class="btn" onclick="executeWorkflow()">🚀 执行分析</button>
+            <button class="btn btn-success" onclick="showExampleConfig()">📋 加载示例配置</button>
+        </div>
+        
+        <div id="resultContainer" class="result-container" style="display: none;">
+            <h3>📊 分析结果</h3>
+            <div id="resultContent"></div>
+        </div>
+    </div>
+
+    <script>
+        const API_BASE = 'http://localhost:8168';
+        
+        function getSelectedAgents() {
+            const agents = [];
+            document.querySelectorAll('input[type="checkbox"]:checked').forEach(cb => {
+                agents.push(cb.value);
+            });
+            return agents;
+        }
+        
+        function showExampleConfig() {
+            document.getElementById('stockCode').value = '00700';
+            document.getElementById('companyName').value = '腾讯控股';
+            document.getElementById('actionType').value = 'rights_issue';
+            document.getElementById('workflowName').value = '腾讯供股深度分析';
+            document.getElementById('description').value = '对腾讯控股的供股事件进行全面分析，包括财务影响、市场反应和投资建议。';
+            
+            // 启用所有Agent
+            document.querySelectorAll('input[type="checkbox"]').forEach(cb => {
+                cb.checked = true;
+            });
+        }
+        
+        async function executeWorkflow() {
+            const config = {
+                action_type: document.getElementById('actionType').value,
+                stock_code: document.getElementById('stockCode').value,
+                company_name: document.getElementById('companyName').value,
+                workflow_name: document.getElementById('workflowName').value,
+                description: document.getElementById('description').value,
+                enabled_agents: getSelectedAgents(),
+                execution_mode: document.getElementById('executionMode').value,
+                max_retries: 2
+            };
+            
+            // 显示加载状态
+            const resultContainer = document.getElementById('resultContainer');
+            const resultContent = document.getElementById('resultContent');
+            
+            resultContainer.style.display = 'block';
+            resultContent.innerHTML = '<div class="loading">🔄 正在执行分析，请稍候...</div>';
+            
+            try {
+                const response = await fetch(`${API_BASE}/api/v1/analyze/custom-workflow`, {
+                    method: 'POST',
+                    headers: {
+                        'Content-Type': 'application/json',
+                    },
+                    body: JSON.stringify(config)
+                });
+                
+                if (!response.ok) {
+                    throw new Error(`HTTP ${response.status}: ${response.statusText}`);
+                }
+                
+                const result = await response.json();
+                displayResult(result);
+                
+            } catch (error) {
+                resultContent.innerHTML = `<div class="error-message">❌ 执行失败: ${error.message}</div>`;
+            }
+        }
+        
+        function displayResult(result) {
+            const resultContent = document.getElementById('resultContent');
+            let html = '';
+            
+            // 基本信息
+            if (result.request_summary) {
+                const summary = result.request_summary;
+                html += `
+                    <div class="agent-result">
+                        <div class="agent-title">📋 执行摘要</div>
+                        <p><strong>工作流:</strong> ${summary.workflow_name}</p>
+                        <p><strong>股票:</strong> ${summary.stock_code} (${summary.action_type})</p>
+                        <p><strong>执行模式:</strong> ${summary.execution_mode}</p>
+                        <p><strong>启用Agent:</strong> ${summary.enabled_agents.join(', ')}</p>
+                    </div>
+                `;
+            }
+            
+            // 工作流结果
+            if (result.result && result.result.workflow_result) {
+                const workflowResult = result.result.workflow_result;
+                
+                html += `<div class="agent-result">
+                    <div class="agent-title">🔄 工作流状态</div>
+                    <p><strong>状态:</strong> ${workflowResult.workflow_status}</p>
+                </div>`;
+                
+                // Agent结果
+                if (workflowResult.agent_results) {
+                    for (const [agentName, agentResult] of Object.entries(workflowResult.agent_results)) {
+                        html += `<div class="agent-result">
+                            <div class="agent-title">🤖 ${agentName.toUpperCase()} 分析结果</div>`;
+                        
+                        if (agentResult.error) {
+                            html += `<div class="error-message">❌ ${agentResult.error}</div>`;
+                        } else {
+                            if (agentResult.custom_analysis) {
+                                html += `<p><strong>自定义分析:</strong></p>
+                                        <div style="background: #f8f9fa; padding: 10px; border-radius: 4px; margin: 10px 0;">
+                                            ${agentResult.custom_analysis.replace(/\n/g, '<br>')}
+                                        </div>`;
+                            }
+                            
+                            if (agentResult.analysis_result) {
+                                html += `<p><strong>标准分析:</strong></p>
+                                        <div style="background: #f8f9fa; padding: 10px; border-radius: 4px; margin: 10px 0;">
+                                            ${agentResult.analysis_result.replace(/\n/g, '<br>')}
+                                        </div>`;
+                            }
+                            
+                            if (agentResult.execution_time) {
+                                html += `<p><strong>执行时间:</strong> ${agentResult.execution_time.toFixed(2)}秒</p>`;
+                            }
+                        }
+                        
+                        html += `</div>`;
+                    }
+                }
+                
+                // 质量指标
+                if (workflowResult.quality_metrics) {
+                    const quality = workflowResult.quality_metrics;
+                    html += `<div class="quality-metrics">
+                        <div class="agent-title">📈 质量评估</div>`;
+                    
+                    if (quality.preliminary_insights) {
+                        const insights = quality.preliminary_insights;
+                        html += `<p><strong>质量评分:</strong> ${insights.quality_score || 'N/A'}</p>
+                                <p><strong>成功Agent:</strong> ${insights.successful_agents || 0}</p>
+                                <p><strong>失败Agent:</strong> ${insights.failed_agents || 0}</p>`;
+                    }
+                    
+                    if (quality.confidence_scores) {
+                        html += `<p><strong>置信度分数:</strong> ${JSON.stringify(quality.confidence_scores)}</p>`;
+                    }
+                    
+                    html += `</div>`;
+                }
+            }
+            
+            // 原始JSON数据
+            html += `
+                <div class="agent-result">
+                    <div class="agent-title">📄 完整JSON结果</div>
+                    <div class="json-view">${JSON.stringify(result, null, 2)}</div>
+                </div>
+            `;
+            
+            resultContent.innerHTML = html;
+        }
+    </script>
+</body>
+</html>
