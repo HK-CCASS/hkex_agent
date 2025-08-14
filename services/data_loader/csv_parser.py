@@ -242,10 +242,26 @@ class CSVEventParser:
                     
                     # 日期字段
                     ex_rights_date = self.parse_date(row.get('除權日', ''))
-                    rights_trading_start = self.parse_date(row.get('供股權開始買賣', ''))
-                    rights_trading_end = self.parse_date(row.get('供股權結束買賣', ''))
+                    
+                    # 处理供股权买卖字段（可能包含换行符）
+                    rights_trading_start_field = None
+                    rights_trading_end_field = None
+                    result_announcement_field = None
+                    
+                    # 查找包含换行符的字段名称
+                    for col in row.index:
+                        col_clean = str(col).strip().replace('\n', '').replace('\r', '')
+                        if '供股權開始買賣' in col_clean:
+                            rights_trading_start_field = col
+                        elif '供股權結束買賣' in col_clean:
+                            rights_trading_end_field = col
+                        elif '公佈結果' in col_clean or '公佈结果' in col_clean:
+                            result_announcement_field = col
+                    
+                    rights_trading_start = self.parse_date(row.get(rights_trading_start_field, '') if rights_trading_start_field else '')
+                    rights_trading_end = self.parse_date(row.get(rights_trading_end_field, '') if rights_trading_end_field else '')
                     final_payment_date = self.parse_date(row.get('最後付款', ''))
-                    result_announcement_date = self.parse_date(row.get('公佈结果', ''))
+                    result_announcement_date = self.parse_date(row.get(result_announcement_field, '') if result_announcement_field else '')
                     allotment_date = self.parse_date(row.get('派送日', ''))
                     
                     # 创建记录
