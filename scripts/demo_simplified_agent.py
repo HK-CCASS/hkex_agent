@@ -27,7 +27,7 @@ async def demo_simplified_agent():
     print("=" * 50)
     
     agent = RightsIssueExpert()
-    test_stock_code = "00339.hk"  # 使用真实数据
+    test_stock_code = "00103.hk"  # 使用真实数据
     
     try:
         print(f"📊 使用股票代码: {test_stock_code}")
