@@ -52,6 +52,7 @@ import uuid
 from services.embeddings import get_embedding_client
 from services.milvus import get_collection_manager
 from .pdf_parser import DocumentChunk, DocumentMetadata
+from config.settings import settings
 
 logger = logging.getLogger(__name__)
 
@@ -89,7 +90,7 @@ class DocumentVectorizer:
     - other: 其他类型内容
     
     Attributes:
-        collection_name (str): Milvus集合名称，默认"pdf_embeddings_v2"
+        collection_name (str): Milvus集合名称，默认使用配置文件设置
         batch_size (int): 批处理大小，默认10
         max_retries (int): 最大重试次数，默认3
         
@@ -114,7 +115,8 @@ class DocumentVectorizer:
     def __init__(self, 
                  collection_name: str = None,
                  batch_size: int = 20,
-                 max_retries: int = 3):
+                 max_retries: int = 3,
+                 enable_clickhouse: bool = True):
         """
         初始化港交所文档向量化处理器实例
         
@@ -123,7 +125,7 @@ class DocumentVectorizer:
         
         Args:
             collection_name (str, optional): Milvus向量集合名称
-                默认: "pdf_embeddings_v2"
+                默认: 使用配置文件中的collection设置
                 建议: 使用描述性名称，如"hkex_announcements_v1"
             batch_size (int, optional): 批量处理的chunk数量
                 默认: 10
@@ -154,11 +156,93 @@ class DocumentVectorizer:
                 max_retries=5
             )
         """
-        self.collection_name = collection_name or "pdf_embeddings_v2"
+        self.collection_name = collection_name or settings.pdf_embeddings_collection
         self.batch_size = batch_size
         self.max_retries = max_retries
+        self.enable_clickhouse = enable_clickhouse
+        
+        # 延迟导入避免循环依赖
+        self.ch_storage = None
+        if enable_clickhouse:
+            from services.storage.clickhouse_pdf_storage import ClickHousePDFStorage
+            self.ch_storage = ClickHousePDFStorage()
         
         logger.info(f"初始化文档向量化处理器 - 集合: {self.collection_name}, 批大小: {batch_size}")
+    
+    def calculate_importance_score(self, chunk: DocumentChunk, doc_metadata: DocumentMetadata) -> float:
+        """
+        计算chunk重要性评分 (0-1) - v3新功能
+        
+        基于多个维度计算chunk的重要性，用于搜索结果的质量排序：
+        - 文档类型权重：供股、配股等核心业务文档权重更高
+        - chunk类型权重：标题、表格等结构化内容权重更高  
+        - 长度权重：中等长度chunk通常包含完整信息
+        - 关键词权重：包含业务关键词的chunk权重更高
+        
+        Args:
+            chunk: 文档块对象
+            doc_metadata: 文档元数据对象
+            
+        Returns:
+            float: 重要性评分 (0.0-1.0)
+        """
+        score = 0.5  # 基础分
+        
+        # 1. 文档类型权重 (0-0.2分)
+        high_importance_types = ["供股", "配股", "股权发行", "上市文件"]
+        medium_importance_types = ["公告及通告", "通函"]
+        
+        if any(doc_type in doc_metadata.document_type for doc_type in high_importance_types):
+            score += 0.2
+        elif any(doc_type in doc_metadata.document_type for doc_type in medium_importance_types):
+            score += 0.1
+            
+        # 2. chunk类型权重 (0-0.2分)
+        if chunk.chunk_type == "title":
+            score += 0.2  # 标题最重要
+        elif chunk.chunk_type == "table":
+            score += 0.15  # 表格数据很重要
+        elif chunk.chunk_type == "list":
+            score += 0.1   # 列表项重要
+            
+        # 3. 长度权重 (0-0.1分) - 中等长度最有价值
+        if 200 <= chunk.text_length <= 800:
+            score += 0.1   # 理想长度
+        elif 100 <= chunk.text_length <= 1200:
+            score += 0.05  # 可接受长度
+            
+        # 4. 关键词权重 (0-0.15分)
+        # 港交所业务关键词
+        key_terms = [
+            "供股价", "配股比例", "认购价格", "除权", "股权登记", 
+            "发行价", "行使价", "配售价", "股息", "分红",
+            "供股比例", "配股价", "认购权", "除权除息",
+            "股本", "已发行股份", "市值"
+        ]
+        
+        text_lower = chunk.text.lower()
+        keyword_count = sum(1 for term in key_terms if term in chunk.text)
+        
+        if keyword_count >= 3:
+            score += 0.15
+        elif keyword_count >= 2:
+            score += 0.1
+        elif keyword_count >= 1:
+            score += 0.05
+            
+        # 5. 特殊内容权重调整
+        # 降低开头语权重
+        if chunk.is_header:
+            score *= 0.3
+            
+        # 降低过短或过长chunk权重
+        if chunk.text_length < 50:
+            score *= 0.5
+        elif chunk.text_length > 2000:
+            score *= 0.7
+            
+        # 确保评分在0-1范围内
+        return min(max(score, 0.0), 1.0)
     
     async def vectorize_document(self, 
                                doc_metadata: DocumentMetadata,
@@ -236,7 +320,13 @@ class DocumentVectorizer:
         try:
             logger.info(f"开始向量化文档: {doc_metadata.file_name}")
             
-            # 1. 过滤掉开头语chunks（不进行向量化）
+            # 1. 存储文档元数据到ClickHouse（如果启用）
+            if self.ch_storage:
+                metadata_stored = await self.ch_storage.store_document_metadata(doc_metadata)
+                chunks_stored = await self.ch_storage.store_document_chunks(doc_metadata.doc_id, chunks)
+                logger.info(f"ClickHouse存储: 元数据={metadata_stored}, chunks={chunks_stored}")
+            
+            # 2. 过滤掉开头语chunks（不进行向量化）
             content_chunks = [chunk for chunk in chunks if not chunk.is_header]
             header_chunks = [chunk for chunk in chunks if chunk.is_header]
             
@@ -408,6 +498,9 @@ class DocumentVectorizer:
                     "bbox": chunk.bbox
                 }
                 
+                # 计算重要性评分
+                importance_score = self.calculate_importance_score(chunk, doc_metadata)
+                
                 record = {
                     "id": vector_id,
                     "embedding": embedding,
@@ -418,9 +511,16 @@ class DocumentVectorizer:
                     "document_type": doc_metadata.document_type,
                     "document_category": doc_metadata.document_category,
                     "chunk_type": chunk.chunk_type,
-                    "text_content": chunk.text[:10000],  # 限制长度以符合varchar限制
+                    "text_content": chunk.text[:50000],  # v3扩展到50K字符
                     "metadata": metadata,
-                    "created_at": current_time
+                    "created_at": current_time,
+                    
+                    # v3新增字段
+                    "publish_date": int(datetime.combine(doc_metadata.publish_date, datetime.min.time()).timestamp()) if doc_metadata.publish_date else 0,
+                    "page_number": chunk.page_number,
+                    "file_path": doc_metadata.file_path,
+                    "chunk_length": chunk.text_length,
+                    "importance_score": importance_score
                 }
                 
                 insert_data.append(record)
@@ -437,9 +537,30 @@ class DocumentVectorizer:
                 
                 if success:
                     logger.debug(f"批次 {batch_num} 向量插入成功: {len(insert_data)} 条记录")
+                    
+                    # 更新ClickHouse中的向量化状态
+                    if self.ch_storage:
+                        for chunk, _, vector_id in zip(chunks, embeddings_response.embeddings, 
+                                                     [record["id"] for record in insert_data]):
+                            await self.ch_storage.update_vector_status(
+                                chunk_id=chunk.chunk_id,
+                                vector_id=vector_id,
+                                status='completed'
+                            )
+                    
                     return len(insert_data)
                 else:
                     logger.error(f"批次 {batch_num} 向量插入失败")
+                    
+                    # 标记ClickHouse中的向量化失败状态
+                    if self.ch_storage:
+                        for chunk in chunks:
+                            await self.ch_storage.update_vector_status(
+                                chunk_id=chunk.chunk_id,
+                                vector_id='',
+                                status='failed'
+                            )
+                    
                     return 0
                     
             finally:

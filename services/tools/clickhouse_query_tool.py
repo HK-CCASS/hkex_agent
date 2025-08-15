@@ -61,12 +61,13 @@ class ClickHouseQueryTool:
         
         logger.info(f"ClickHouse查询工具初始化: {self.host}:{self.port}/{self.database}")
     
-    async def execute_query(self, query: str) -> QueryResult:
+    async def execute_query(self, query: str, params: dict = None) -> QueryResult:
         """
         执行查询
         
         Args:
-            query: SQL查询语句
+            query: SQL查询语句（支持%(param_name)s占位符）
+            params: 查询参数字典
             
         Returns:
             查询结果
@@ -74,9 +75,42 @@ class ClickHouseQueryTool:
         start_time = asyncio.get_event_loop().time()
         
         try:
-            # 自动添加FORMAT JSON以便解析
-            formatted_query = query.strip()
-            if not formatted_query.upper().endswith(('FORMAT JSON', 'FORMAT JSONLINES', 'FORMAT TSVORAW')):
+            # 参数化查询处理
+            if params:
+                # 简单的参数替换（注意：这是简化实现，生产环境需要更严格的SQL注入防护）
+                formatted_query = query
+                for key, value in params.items():
+                    placeholder = f"%({key})s"
+                    if isinstance(value, str):
+                        # 字符串值需要加引号并转义
+                        escaped_value = value.replace("'", "''")
+                        formatted_query = formatted_query.replace(placeholder, f"'{escaped_value}'")
+                    elif hasattr(value, 'strftime'):
+                        # DateTime对象，格式化为ClickHouse支持的格式
+                        formatted_value = value.strftime('%Y-%m-%d %H:%M:%S')
+                        formatted_query = formatted_query.replace(placeholder, f"'{formatted_value}'")
+                    elif isinstance(value, (int, float)):
+                        formatted_query = formatted_query.replace(placeholder, str(value))
+                    elif value is None:
+                        formatted_query = formatted_query.replace(placeholder, "NULL")
+                    elif isinstance(value, (list, tuple)):
+                        # 处理数组类型
+                        if all(isinstance(v, str) for v in value):
+                            array_str = "[" + ",".join(f"'{v}'" for v in value) + "]"
+                        else:
+                            array_str = "[" + ",".join(str(v) for v in value) + "]"
+                        formatted_query = formatted_query.replace(placeholder, array_str)
+                    else:
+                        # 其他类型转换为字符串
+                        formatted_query = formatted_query.replace(placeholder, f"'{str(value)}'")
+            else:
+                formatted_query = query.strip()
+            
+            # 对于查询语句自动添加FORMAT JSON，但INSERT/UPDATE/DELETE语句不需要
+            query_upper = formatted_query.upper().strip()
+            is_select_query = query_upper.startswith('SELECT') or query_upper.startswith('SHOW') or query_upper.startswith('DESCRIBE')
+            
+            if is_select_query and not query_upper.endswith(('FORMAT JSON', 'FORMAT JSONLINES', 'FORMAT TSVORAW')):
                 formatted_query += ' FORMAT JSON'
             
             response = await self.client.post(

@@ -30,27 +30,27 @@ class CustomWorkflowClient:
             return {"error": f"请求失败: {str(e)}"}
 
 
-def example_1_basic_four_agent_analysis():
-    """示例1: 基础四Agent分析"""
-    print("🔥 示例1: 基础四Agent分析")
+def example_1_basic_rights_issue_analysis():
+    """示例1: 基础供股分析（使用简化版Agent）"""
+    print("🔥 示例1: 基础供股分析（简化版）")
     print("=" * 50)
     
     client = CustomWorkflowClient()
     
     config = {
         "action_type": "rights_issue",
-        "stock_code": "00700",
-        "company_name": "腾讯控股",
-        "workflow_name": "基础四Agent分析",
-        "description": "使用四个专家Agent进行全面分析",
-        "enabled_agents": ["rights_issue", "placement", "consolidation", "summary"],
-        "execution_mode": "parallel",
+        "stock_code": "00339",
+        "company_name": "中国科创产业投资",
+        "workflow_name": "基础供股分析",
+        "description": "使用简化版供股专家Agent和汇总Agent进行分析",
+        "enabled_agents": ["rights_issue", "summary"],
+        "execution_mode": "sequential",
         "max_retries": 2
     }
     
     print("📋 配置:")
     print(json.dumps(config, ensure_ascii=False, indent=2))
-    print("\n🚀 执行工作流...")
+    print("\n🚀 执行简化版供股分析工作流...")
     
     result = client.execute_workflow(config)
     
@@ -77,6 +77,13 @@ def example_1_basic_four_agent_analysis():
                 print(f"   ❌ {agent_name}: {agent_result['error']}")
             else:
                 print(f"   ✅ {agent_name}: 分析完成")
+                # 显示简化版Agent的核心输出
+                if agent_name == 'rights_issue' and 'ai_analysis' in agent_result:
+                    analysis_text = agent_result['ai_analysis']
+                    print(f"      📋 AI分析: {analysis_text[:200]}...")
+                elif agent_name == 'summary' and 'analysis_result' in agent_result:
+                    summary_text = agent_result['analysis_result']
+                    print(f"      📊 汇总结果: {summary_text[:200]}...")
     
     print("\n" + "=" * 50 + "\n")
     return result
@@ -283,32 +290,32 @@ def example_2_deep_rights_issue_analysis():
     return result
 
 
-def example_3_quick_placement_assessment():
-    """示例3: 快速配股评估"""
-    print("⚡ 示例3: 快速配股评估")
+def example_3_enhanced_rights_issue_analysis():
+    """示例3: 增强版供股分析（带自定义提示）"""
+    print("⚡ 示例3: 增强版供股分析")
     print("=" * 50)
     
     client = CustomWorkflowClient()
     
     config = {
-        "action_type": "placement",
-        "stock_code": "00001",
-        "company_name": "长和集团",
-        "workflow_name": "快速配股评估",
-        "description": "对配股事件进行快速评估和市场反应预测",
-        "enabled_agents": ["placement", "market"],
-        "execution_mode": "parallel",
-        "global_context": "长和集团是港股蓝筹股，配股通常用于投资或债务优化。需要快速评估配股条件的合理性。",
+        "action_type": "rights_issue",
+        "stock_code": "00339",
+        "company_name": "中国科创产业投资",
+        "workflow_name": "增强版供股分析",
+        "description": "使用自定义提示的供股和汇总分析",
+        "enabled_agents": ["rights_issue", "summary"],
+        "execution_mode": "sequential",
+        "global_context": "中国科创产业投资是小型投资公司，供股可能用于新投资项目。需要重点关注资金用途和稀释影响。",
         "agent_configs": {
-            "placement": {
-                "user_question": "这次配股的价格和条件是否公平合理？对投资者有什么影响？",
-                "context_prompt": "重点关注配售价相对市价的折让程度、配股规模的合理性、资金用途的透明度和可信度",
-                "output_format": "简洁明了的评估结论，包含关键数据和明确建议"
+            "rights_issue": {
+                "user_question": "这次供股的价格和条件是否公平合理？对投资者有什么影响？",
+                "context_prompt": "重点关注供股价相对市价的折让程度、供股规模的合理性、资金用途的透明度和稀释效应",
+                "output_format": "详细的结构化分析，包含关键数据和明确建议"
             },
-            "market": {
-                "user_question": "市场对长和集团这类蓝筹股配股的一般反应如何？预期表现如何？",
-                "context_prompt": "分析类似规模和行业公司的配股表现，考虑蓝筹股的特殊性和投资者偏好",
-                "output_format": "预期市场反应和建议关注时点"
+            "summary": {
+                "user_question": "基于供股专家的分析，给出综合投资建议",
+                "context_prompt": "综合考虑供股条件、公司基本面、市场环境，给出明确的投资建议和风险提示",
+                "output_format": "简明的投资结论和操作建议"
             }
         }
     }
@@ -340,40 +347,34 @@ def example_3_quick_placement_assessment():
     return result
 
 
-def example_4_comparative_analysis():
-    """示例4: 比较分析工作流"""
-    print("📊 示例4: 比较分析工作流")
+def example_4_comprehensive_rights_issue_workflow():
+    """示例4: 综合供股工作流"""
+    print("📊 示例4: 综合供股工作流")
     print("=" * 50)
     
     client = CustomWorkflowClient()
     
     config = {
         "action_type": "rights_issue",
-        "stock_code": "00700",
-        "company_name": "腾讯控股",
-        "workflow_name": "供股比较分析",
-        "description": "将目标公司的供股与同行业公司进行比较分析",
-        "enabled_agents": ["market", "rights_issue", "summary"],
+        "stock_code": "00339",
+        "company_name": "中国科创产业投资",
+        "workflow_name": "综合供股分析",
+        "description": "深度分析供股事件的各个方面",
+        "enabled_agents": ["rights_issue", "summary"],
         "execution_mode": "sequential",
-        "global_context": "将腾讯的供股与阿里巴巴、美团、小米等港股科技公司的类似案例进行比较，评估相对投资价值。",
+        "global_context": "中国科创产业投资的供股事件，需要从多个角度进行深度分析，为投资者提供全面的决策依据。",
         "agent_configs": {
-            "market": {
-                "system_prompt": "你是港股科技行业研究专家，对主要科技公司的资本运作有深入了解。",
-                "user_question": "近12个月内，港股科技公司(如阿里巴巴、美团、小米、快手等)有哪些供股或类似融资案例？市场反应如何？",
-                "context_prompt": "收集并分析以下信息：1) 类似案例的供股条件和市场表现 2) 投资者参与度和认购情况 3) 供股后股价的短期和中期表现 4) 市场对不同公司供股的接受度差异",
-                "output_format": "列表形式的案例对比，包含关键数据和表现总结"
-            },
             "rights_issue": {
-                "system_prompt": "你是供股比较分析专家，擅长通过对比评估供股条件的相对吸引力。",
-                "user_question": "相比市场专家提到的同行业公司案例，腾讯这次供股的条件如何？有什么优势和劣势？",
-                "context_prompt": "从多个维度进行比较：1) 供股价折让程度的对比 2) 认购比例和门槛的差异 3) 资金用途的明确性和可信度对比 4) 公司基本面和财务状况的相对优势 5) 供股时机的选择",
-                "output_format": "结构化的对比分析，明确指出相对优势和风险点"
+                "system_prompt": "你是供股深度分析专家，能够从技术面、基本面、估值等多角度分析供股事件。",
+                "user_question": "请从供股条件、财务影响、市场影响等多个角度深度分析这次供股事件",
+                "context_prompt": "重点分析：1) 供股价格和比例的合理性 2) 对公司财务结构的影响 3) 稀释效应的量化分析 4) 资金用途的评估 5) 投资者参与的可能性",
+                "output_format": "结构化的深度分析报告，包含量化数据和专业评估"
             },
             "summary": {
-                "system_prompt": "你是投资策略顾问，专门提供基于比较分析的投资建议。",
-                "user_question": "基于与同行公司的比较分析，腾讯供股的相对投资价值如何？应该如何选择？",
-                "context_prompt": "综合考虑：1) 相对估值优势 2) 供股条件的吸引力排名 3) 风险收益比较 4) 投资时机的选择 5) 资金分配建议",
-                "output_format": "明确的投资评级和具体操作建议，包含风险提示"
+                "system_prompt": "你是资深投资顾问，能够基于专业分析给出明确的投资建议和风险控制策略。",
+                "user_question": "基于深度供股分析，给出综合投资建议和具体操作策略",
+                "context_prompt": "综合考虑：1) 供股的投资价值 2) 风险收益比 3) 适合的投资者类型 4) 操作时机建议 5) 风险控制措施",
+                "output_format": "明确的投资评级、具体操作建议和风险提示"
             }
         }
     }
@@ -402,34 +403,32 @@ def example_4_comparative_analysis():
     return result
 
 
-def example_5_consolidation_focused_analysis():
-    """示例5: 专注合股分析"""
-    print("🔗 示例5: 专注合股分析")
+def example_5_simple_rights_issue_workflow():
+    """示例5: 简洁供股工作流"""
+    print("🔗 示例5: 简洁供股工作流")
     print("=" * 50)
     
     client = CustomWorkflowClient()
     
     config = {
-        "action_type": "consolidation", 
+        "action_type": "rights_issue", 
         "stock_code": "00339",
         "company_name": "中国科创产业投资",
-        "workflow_name": "合股影响专项分析",
-        "description": "专门分析合股对股价、流动性和投资者的影响",
-        "enabled_agents": ["consolidation", "market"],
-        "execution_mode": "parallel",
-        "global_context": "中国科创产业投资进行合股，需要评估对投资者的影响和后续投资价值。",
+        "workflow_name": "简洁供股分析",
+        "description": "快速分析供股事件的核心要素",
+        "enabled_agents": ["rights_issue", "summary"],
+        "execution_mode": "sequential",
+        "global_context": "对中国科创产业投资的供股事件进行快速但全面的分析。",
         "agent_configs": {
-            "consolidation": {
-                "system_prompt": "你是合股分析专家，特别了解合股对中小企业的影响机制。",
-                "user_question": "分析这次合股对股价、流动性和投资者持股的具体影响",
-                "context_prompt": "重点分析：1) 合股比例的合理性 2) 对股价的技术调整影响 3) 流动性变化预期 4) 投资者接受度 5) 合股后的交易活跃度",
-                "output_format": "分条列出各项影响，并给出量化预期"
+            "rights_issue": {
+                "user_question": "简要分析这次供股的核心要素和主要影响",
+                "context_prompt": "重点关注：1) 供股基本条件 2) 主要财务影响 3) 投资者关注点",
+                "output_format": "简洁明了的要点总结"
             },
-            "market": {
-                "system_prompt": "你是中小企业市场分析专家，了解投资者对合股的一般反应。",
-                "user_question": "市场对中小企业合股的典型反应是什么？有什么经验规律？",
-                "context_prompt": "分析：1) 类似企业合股后的市场表现 2) 投资者参与度变化 3) 机构投资者的态度 4) 合股成功的关键因素",
-                "output_format": "经验总结和预期指引"
+            "summary": {
+                "user_question": "基于供股分析，给出简明的投资观点",
+                "context_prompt": "重点关注：1) 投资建议 2) 关键风险 3) 操作建议",
+                "output_format": "简明的结论和建议"
             }
         }
     }
@@ -464,11 +463,11 @@ def run_all_examples():
     print("=" * 60)
     
     examples = [
-        example_1_basic_four_agent_analysis,
+        example_1_basic_rights_issue_analysis,
         example_2_deep_rights_issue_analysis,
-        example_3_quick_placement_assessment,
-        example_4_comparative_analysis,
-        example_5_consolidation_focused_analysis
+        example_3_enhanced_rights_issue_analysis,
+        example_4_comprehensive_rights_issue_workflow,
+        example_5_simple_rights_issue_workflow
     ]
     
     results = []
@@ -501,11 +500,11 @@ if __name__ == "__main__":
     print("🎯 HKEX多Agent系统 - 自定义工作流示例")
     print("=" * 60)
     print("选择要运行的示例:")
-    print("1. 基础四Agent分析")
+    print("1. 基础供股分析（简化版）")
     print("2. 深度供股分析") 
-    print("3. 快速配股评估")
-    print("4. 比较分析工作流")
-    print("5. 专注合股分析")
+    print("3. 增强版供股分析")
+    print("4. 综合供股工作流")
+    print("5. 简洁供股工作流")
     print("6. 运行所有示例")
     print("0. 退出")
     
@@ -517,15 +516,15 @@ if __name__ == "__main__":
                 print("👋 再见!")
                 break
             elif choice == "1":
-                example_1_basic_four_agent_analysis()
+                example_1_basic_rights_issue_analysis()
             elif choice == "2":
                 example_2_deep_rights_issue_analysis()
             elif choice == "3":
-                example_3_quick_placement_assessment()
+                example_3_enhanced_rights_issue_analysis()
             elif choice == "4":
-                example_4_comparative_analysis()
+                example_4_comprehensive_rights_issue_workflow()
             elif choice == "5":
-                example_5_consolidation_focused_analysis()
+                example_5_simple_rights_issue_workflow()
             elif choice == "6":
                 run_all_examples()
             else:

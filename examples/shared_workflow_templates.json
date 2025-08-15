@@ -1,0 +1,167 @@
+{
+  "workflow_templates": {
+    "basic_triple_agent": {
+      "name": "基础三Agent分析",
+      "description": "供股+配股+总结的基础分析工作流",
+      "config": {
+        "action_type": "rights_issue",
+        "stock_code": "00700",
+        "company_name": "腾讯控股",
+        "workflow_name": "基础三Agent分析",
+        "description": "使用供股、配股和总结专家进行综合分析",
+        "enabled_agents": ["rights_issue", "placement", "summary"],
+        "execution_mode": "sequential",
+        "max_retries": 2,
+        "global_context": "这是一个标准的三Agent分析流程，适用于大多数企业行动分析场景。",
+        "agent_configs": {
+          "rights_issue": {
+            "system_prompt": "你是专业的港股供股分析专家，具备深厚的财务分析能力和市场洞察力。",
+            "user_question": "请分析这次供股事件的核心要素和财务影响",
+            "context_prompt": "重点关注：1) 供股价格和比例 2) 稀释效应 3) 资金用途 4) 对现有股东的影响",
+            "output_format": "请提供结构化分析，包含关键数据和明确结论"
+          },
+          "placement": {
+            "system_prompt": "你是配股事件分析专家，专门评估配售安排对公司和投资者的影响。",
+            "user_question": "请评估相关配股安排的合理性和市场影响",
+            "context_prompt": "重点分析：1) 配售价格公平性 2) 配售对象 3) 锁定期安排 4) 市场流动性影响",
+            "output_format": "请给出专业评估意见和风险提示"
+          },
+          "summary": {
+            "system_prompt": "你是资深投资顾问，能够综合多个专家的分析，给出清晰的投资建议。",
+            "user_question": "基于供股和配股专家的分析，请给出综合投资建议",
+            "context_prompt": "请明确回答：1) 总体投资价值评估 2) 参与建议 3) 主要风险 4) 操作策略",
+            "output_format": "简明的投资结论和具体操作建议"
+          }
+        }
+      }
+    },
+    
+    "advanced_triple_agent": {
+      "name": "深度三Agent分析",
+      "description": "供股+配股+总结的深度分析工作流",
+      "config": {
+        "action_type": "rights_issue",
+        "stock_code": "00700",
+        "company_name": "腾讯控股",
+        "workflow_name": "深度三Agent分析",
+        "description": "使用自定义提示词进行深度专业分析",
+        "enabled_agents": ["rights_issue", "placement", "summary"],
+        "execution_mode": "sequential",
+        "max_retries": 3,
+        "global_context": "腾讯控股作为港股科技龙头，其企业行动对市场影响重大。本次分析需要特别关注监管环境、业务前景和投资者情绪的综合影响。",
+        "agent_configs": {
+          "rights_issue": {
+            "system_prompt": "你是顶级的供股分析专家，拥有20年港股市场经验，特别擅长大市值科技股的供股分析。你需要提供机构级的专业分析。",
+            "user_question": "请对这次供股进行全面深度分析，包括定量计算和定性评估",
+            "context_prompt": "请深入分析以下方面：1) 供股价格的公平性评估（相对估值法、折现现金流法）2) 精确的稀释效应计算（每股收益、净资产收益率影响）3) 募集资金用途的战略价值评估 4) 与历史类似案例的对比分析 5) 在当前市场环境下的时机选择评价",
+            "output_format": "请提供详细的分析报告，包含具体计算过程、数据支撑和专业判断。格式要求：1)执行摘要 2)详细分析 3)风险评估 4)投资建议"
+          },
+          "placement": {
+            "system_prompt": "你是配股和股权结构分析专家，对港股配售规则和市场实践有深入理解。",
+            "user_question": "请深度分析配股安排对公司治理和市场表现的影响",
+            "context_prompt": "重点深入分析：1) 配售对象的战略价值（是否为战略投资者、行业协同效应）2) 配售价格的市场影响（相对当前股价、历史波动率分析）3) 锁定期安排的流动性影响 4) 对公司治理结构的影响（股权集中度变化、董事会构成）5) 潜在的关联交易风险",
+            "output_format": "提供专业的股权结构分析报告，包含量化分析和风险评估"
+          },
+          "summary": {
+            "system_prompt": "你是首席投资策略师，为机构投资者提供最高水平的投资决策支持。你需要综合所有专家意见，给出明确的投资等级和具体操作建议。",
+            "user_question": "基于供股和配股专家的深度分析，请给出机构级投资建议和完整操作策略",
+            "context_prompt": "请综合考虑所有因素，明确回答：1) 投资评级（强烈推荐/推荐/中性/不推荐）及理由 2) 目标价格区间和预期回报率 3) 具体参与策略（全额认购/部分认购/放弃认购）4) 风险控制措施 5) 后续关注点和退出策略 6) 适合的投资者类型",
+            "output_format": "提供执行级别的投资决策报告，包含明确的行动指南和风险控制方案"
+          }
+        }
+      }
+    },
+    
+    "parallel_triple_agent": {
+      "name": "并行三Agent分析", 
+      "description": "供股+配股+总结的并行执行工作流",
+      "config": {
+        "action_type": "rights_issue",
+        "stock_code": "00700", 
+        "company_name": "腾讯控股",
+        "workflow_name": "并行三Agent快速分析",
+        "description": "供股和配股专家并行执行，总结专家汇总",
+        "enabled_agents": ["rights_issue", "placement", "summary"],
+        "execution_mode": "parallel",
+        "max_retries": 2,
+        "global_context": "快速分析模式，适用于需要快速决策的场景。",
+        "agent_configs": {
+          "rights_issue": {
+            "system_prompt": "你是高效的供股分析专家，能够快速提供准确的分析结果。",
+            "user_question": "请快速分析供股的核心要素和主要影响",
+            "context_prompt": "重点关注最关键的要素：供股价格、认购比例、稀释程度",
+            "output_format": "简洁明了的要点式分析"
+          },
+          "placement": {
+            "system_prompt": "你是快速配股评估专家，专注于关键风险和机会的识别。",
+            "user_question": "请快速评估配股安排的主要影响",
+            "context_prompt": "快速识别：配售价格合理性、主要风险点、市场反应预期",
+            "output_format": "关键要点总结"
+          },
+          "summary": {
+            "system_prompt": "你是快速决策顾问，能够迅速整合信息并给出明确建议。",
+            "user_question": "基于专家分析，请给出快速投资建议",
+            "context_prompt": "重点回答：投资建议、关键风险、操作要点",
+            "output_format": "简明的结论和操作建议"
+          }
+        }
+      }
+    },
+    
+    "custom_triple_agent": {
+      "name": "自定义三Agent模板",
+      "description": "可自定义的供股+配股+总结工作流模板",
+      "config": {
+        "action_type": "{action_type}",
+        "stock_code": "{stock_code}",
+        "company_name": "{company_name}",
+        "workflow_name": "自定义三Agent分析 - {stock_code}",
+        "description": "根据具体需求自定义的三Agent分析工作流",
+        "enabled_agents": ["rights_issue", "placement", "summary"],
+        "execution_mode": "{execution_mode}",
+        "max_retries": 2,
+        "global_context": "{global_context}",
+        "agent_configs": {
+          "rights_issue": {
+            "system_prompt": "{rights_issue_system_prompt}",
+            "user_question": "{rights_issue_question}",
+            "context_prompt": "{rights_issue_context}",
+            "output_format": "{rights_issue_format}"
+          },
+          "placement": {
+            "system_prompt": "{placement_system_prompt}",
+            "user_question": "{placement_question}",
+            "context_prompt": "{placement_context}",
+            "output_format": "{placement_format}"
+          },
+          "summary": {
+            "system_prompt": "{summary_system_prompt}",
+            "user_question": "{summary_question}",
+            "context_prompt": "{summary_context}",
+            "output_format": "{summary_format}"
+          }
+        }
+      }
+    }
+  },
+  
+  "template_metadata": {
+    "version": "1.0.0",
+    "created_date": "2025-08-15",
+    "author": "HKEX分析团队",
+    "description": "供股+配股+总结三Agent工作流模板集合",
+    "supported_action_types": ["rights_issue", "placement", "consolidation"],
+    "agent_types": {
+      "rights_issue": "供股专家 - 专门分析供股事件的专业Agent",
+      "placement": "配股专家 - 专门分析配股和配售安排的专业Agent", 
+      "summary": "总结专家 - 综合多个专家意见提供投资建议的Agent"
+    },
+    "usage_scenarios": [
+      "投资机构内部分析流程标准化",
+      "跨团队协作分析模板分享",
+      "新分析师培训和学习",
+      "客户定制化分析服务",
+      "研究报告自动化生成"
+    ]
+  }
+}

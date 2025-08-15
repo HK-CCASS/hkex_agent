@@ -469,7 +469,7 @@ class CustomAnalysisWorkflow:
                 else:
                     # 使用默认分析方法
                     if agent_type == AgentType.RIGHTS_ISSUE:
-                        result = await expert.analyze_rights_issue_event(
+                        result = await expert.extract_rights_issue_info(
                             stock_code=state['stock_code'],
                             company_name=state['company_name'],
                             announcement_date=state['event_date']
