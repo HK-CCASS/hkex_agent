@@ -5,6 +5,11 @@ Milvus集合管理器
 
 import logging
 from typing import List, Dict, Any, Optional, Tuple
+import warnings
+
+# 抑制 protobuf 兼容性警告
+warnings.filterwarnings('ignore', category=UserWarning, module='google.protobuf.runtime_version')
+
 from pymilvus import (
     connections, Collection, FieldSchema, CollectionSchema, DataType,
     utility, Index

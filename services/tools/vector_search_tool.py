@@ -8,6 +8,10 @@ import asyncio
 from typing import Dict, List, Any, Optional, Tuple
 from dataclasses import dataclass
 import json
+import warnings
+
+# 抑制 protobuf 兼容性警告
+warnings.filterwarnings('ignore', category=UserWarning, module='google.protobuf.runtime_version')
 
 from pymilvus import connections, Collection, utility
 from services.embeddings.siliconflow_client import SiliconFlowEmbeddingClient
