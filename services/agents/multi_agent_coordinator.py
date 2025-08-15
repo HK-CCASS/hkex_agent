@@ -929,11 +929,11 @@ class MultiAgentCoordinator:
             logger.error(f"获取系统健康状态失败: {e}")
             return {"error": f"健康检查错误: {str(e)}"}
     
-    async def _analyze_rights_issue(self, stock_code: str, company_name: str = None, 
+    async def _analyze_rights_issue(self, stock_code: str, company_name: str = None,
                                   event_date: str = None, additional_data: Dict[str, Any] = None) -> Dict[str, Any]:
         """分析供股事件"""
         expert = self.experts['rights_issue']
-        return await expert.analyze_rights_issue_event(stock_code, company_name, event_date)
+        return await expert.extract_rights_issue_info(stock_code, company_name, event_date)
     
     async def _analyze_placement(self, stock_code: str, company_name: str = None,
                                event_date: str = None, additional_data: Dict[str, Any] = None) -> Dict[str, Any]:

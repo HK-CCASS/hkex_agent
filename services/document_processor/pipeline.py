@@ -12,6 +12,7 @@ from datetime import datetime
 
 from .pdf_parser import HKEXPDFParser, DocumentMetadata, DocumentChunk
 from .vectorizer import DocumentVectorizer
+from config.settings import settings
 
 logger = logging.getLogger(__name__)
 
@@ -34,7 +35,7 @@ class DocumentProcessingPipeline:
             max_concurrent: 最大并发处理数
         """
         self.pdf_directory = Path(pdf_directory or "hkexannpdf")
-        self.collection_name = collection_name or "pdf_embeddings_v2"
+        self.collection_name = collection_name or settings.pdf_embeddings_collection
         self.batch_size = batch_size
         self.max_concurrent = max_concurrent
         

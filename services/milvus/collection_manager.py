@@ -120,7 +120,15 @@ class MilvusCollectionManager:
     
     def create_pdf_embeddings_collection(self) -> bool:
         """
-        创建PDF嵌入向量集合
+        创建PDF嵌入向量集合 v3
+        
+        v3架构增强：
+        - 新增publish_date：支持时间范围查询
+        - 新增page_number：支持页码级精确定位  
+        - 新增importance_score：支持质量优先排序
+        - 新增chunk_length：文本长度统计
+        - 新增file_path：完整文件路径信息
+        - 扩展text_content：20K→50K字符支持大文档
         
         Returns:
             是否创建成功
@@ -133,7 +141,7 @@ class MilvusCollectionManager:
                 logger.info(f"集合 {collection_name} 已存在")
                 return True
             
-            # 定义字段模式
+            # 定义v3字段模式
             fields = [
                 # 主键字段
                 FieldSchema(
@@ -152,7 +160,7 @@ class MilvusCollectionManager:
                     description="4096维嵌入向量"
                 ),
                 
-                # 文档相关字段
+                # 文档标识字段
                 FieldSchema(
                     name="doc_id",
                     dtype=DataType.VARCHAR,
@@ -167,10 +175,11 @@ class MilvusCollectionManager:
                     description="文档块ID"
                 ),
                 
+                # 业务字段 (优化)
                 FieldSchema(
                     name="stock_code",
                     dtype=DataType.VARCHAR,
-                    max_length=64,
+                    max_length=10,  # 缩短长度，港股代码最多5位
                     description="股票代码"
                 ),
                 
@@ -202,15 +211,47 @@ class MilvusCollectionManager:
                     description="块类型"
                 ),
                 
-                # 文本内容
+                # v3新增字段
+                FieldSchema(
+                    name="publish_date",
+                    dtype=DataType.INT64,
+                    description="文档发布日期时间戳"
+                ),
+                
+                FieldSchema(
+                    name="page_number",
+                    dtype=DataType.INT32,
+                    description="chunk所在页码"
+                ),
+                
+                FieldSchema(
+                    name="file_path",
+                    dtype=DataType.VARCHAR,
+                    max_length=500,
+                    description="原始文件路径"
+                ),
+                
+                FieldSchema(
+                    name="chunk_length",
+                    dtype=DataType.INT32,
+                    description="文本字符数长度"
+                ),
+                
+                FieldSchema(
+                    name="importance_score",
+                    dtype=DataType.FLOAT,
+                    description="chunk重要性评分(0-1)"
+                ),
+                
+                # 内容字段 (扩容)
                 FieldSchema(
                     name="text_content",
                     dtype=DataType.VARCHAR,
-                    max_length=20000,
+                    max_length=50000,  # 从20K扩展到50K
                     description="文本内容"
                 ),
                 
-                # 元数据字段（JSON格式）
+                # 元数据字段
                 FieldSchema(
                     name="metadata",
                     dtype=DataType.JSON,
@@ -257,7 +298,7 @@ class MilvusCollectionManager:
                 "metric_type": "COSINE",  # 余弦相似度
                 "index_type": "IVF_PQ",   # 倒排文件索引 + 乘积量化
                 "params": {
-                    "nlist": 1024,       # 聚类中心数量
+                    "nlist": 2048,       # 增加聚类中心数量以支持更大数据量
                     "m": 8,               # PQ子空间数量
                     "nbits": 8            # 每个子空间的位数
                 }
@@ -270,13 +311,20 @@ class MilvusCollectionManager:
             
             logger.info("✅ 向量索引创建成功")
             
-            # 标量字段索引
+            # v3标量字段索引 - 添加新字段索引
             scalar_indexes = [
+                # 基础业务字段
                 ("stock_code", {}),
                 ("document_type", {}),
                 ("chunk_type", {}),
                 ("doc_id", {}),
-                ("chunk_id", {})
+                ("chunk_id", {}),
+                
+                # v3新增关键字段索引
+                ("publish_date", {}),     # 时间范围查询
+                ("importance_score", {}), # 质量排序
+                ("page_number", {}),      # 页码定位
+                ("chunk_length", {})      # 长度过滤
             ]
             
             for field_name, params in scalar_indexes:

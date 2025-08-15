@@ -12,7 +12,6 @@ from .base_agent import (
     TaskStatus
 )
 from .agent_manager import AgentsManager
-from .rights_issue_agent import RightsIssueExpert
 
 __all__ = [
     "BaseExpertAgent",
@@ -23,5 +22,4 @@ __all__ = [
     "TaskPriority",
     "TaskStatus",
     "AgentsManager",
-    "RightsIssueExpert"
 ]

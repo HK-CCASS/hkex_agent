@@ -95,7 +95,7 @@ class Settings(BaseSettings):
     embedding_dimension: int = 4096  # 嵌入向量维度
     
     # 向量集合配置 - Milvus集合设置
-    pdf_embeddings_collection: str = "pdf_embeddings_v2"
+    pdf_embeddings_collection: str = "pdf_embeddings_v3"
     knowledge_base_collections: str = "rights_issue_kb,placement_kb,consolidation_kb,market_analysis_kb"
     
     # 监控配置 - 系统监控和日志

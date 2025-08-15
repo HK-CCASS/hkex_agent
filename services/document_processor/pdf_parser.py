@@ -297,11 +297,33 @@ class HKEXPDFParser:
                     document_category = '/'.join(category_parts)
                 
             elif len(parts) >= 4:
-                # 回退到原来的逻辑（用于兼容性）
-                stock_code = parts[-4]       # 股票代码
-                document_type = parts[-3]    # 文档类型（如：公告及通告、上市文件）
-                document_category = parts[-2] # 文档分类（如：供股、股東周年大會的結果）
-                filename = parts[-1]         # 文件名
+                # 回退逻辑：寻找股票代码位置
+                stock_code_found = False
+                for i, part in enumerate(parts):
+                    if part.isdigit() and (len(part) == 4 or len(part) == 5):
+                        # 找到股票代码
+                        stock_code = part
+                        stock_code_index = i
+                        stock_code_found = True
+                        break
+                
+                if stock_code_found and stock_code_index + 1 < len(parts) - 1:
+                    # 基于股票代码位置确定文档类型和分类
+                    document_type = parts[stock_code_index + 1]  # 股票代码后第一级
+                    if stock_code_index + 2 < len(parts) - 1:
+                        document_category = parts[stock_code_index + 2]  # 股票代码后第二级
+                        # 如果有更多级别，合并到document_category
+                        if stock_code_index + 3 <= len(parts) - 2:
+                            category_parts = parts[stock_code_index + 2:-1]
+                            document_category = '/'.join(category_parts)
+                    else:
+                        document_category = "general"
+                else:
+                    # 没找到股票代码，使用倒数索引（原逻辑）
+                    stock_code = parts[-4] if len(parts) >= 4 else "UNKNOWN"
+                    document_type = parts[-3] if len(parts) >= 3 else "announcement"
+                    document_category = parts[-2] if len(parts) >= 2 else "general"
+                filename = parts[-1]
             else:
                 # 路径层级不足，使用默认值
                 raise ValueError(f"路径层级不足: {len(parts)} < 4")

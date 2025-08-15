@@ -171,7 +171,7 @@ class KnowledgeBase:
             # 1. 语义搜索
             search_results = await self.vector_search.semantic_search(
                 query_text=query,
-                collection_name="pdf_embeddings_v2",
+                collection_name=None,  # 使用配置文件默认值
                 limit=limit * 2,  # 获取更多候选
                 metadata_filter={"document_type": category} if category else None
             )

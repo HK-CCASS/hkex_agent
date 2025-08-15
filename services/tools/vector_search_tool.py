@@ -50,7 +50,7 @@ class VectorSearchTool:
     def __init__(self,
                  milvus_host: str = None,
                  milvus_port: int = None,
-                 collection_name: str = "pdf_embeddings_v2"):
+                 collection_name: str = None):
         """
         初始化向量搜索工具
         
@@ -152,7 +152,11 @@ class VectorSearchTool:
                     if isinstance(value, str):
                         conditions.append(f'{key} == "{value}"')
                     elif isinstance(value, (int, float)):
-                        conditions.append(f'{key} == {value}')
+                        # 特殊处理重要性评分的范围查询
+                        if key == "importance_score":
+                            conditions.append(f'{key} >= {value}')
+                        else:
+                            conditions.append(f'{key} == {value}')
                     elif isinstance(value, list):
                         # 处理IN查询
                         if all(isinstance(v, str) for v in value):
@@ -173,7 +177,8 @@ class VectorSearchTool:
                 limit=top_k,
                 expr=filter_expr,
                 output_fields=["chunk_id", "doc_id", "text_content", "stock_code", 
-                             "company_name", "document_type", "chunk_type", "metadata"]
+                             "company_name", "document_type", "chunk_type", "metadata",
+                             "publish_date", "page_number", "file_path", "chunk_length", "importance_score"]
             )
             
             # 处理结果
@@ -187,14 +192,21 @@ class VectorSearchTool:
                     if similarity_score < score_threshold:
                         continue
                     
-                    # 构建元数据
+                    # 构建v3增强元数据
                     metadata = {
                         "doc_id": hit.entity.get("doc_id", ""),
                         "stock_code": hit.entity.get("stock_code", ""),
                         "company_name": hit.entity.get("company_name", ""),
                         "document_type": hit.entity.get("document_type", ""),
                         "chunk_type": hit.entity.get("chunk_type", ""),
-                        "metadata": hit.entity.get("metadata", {})
+                        "metadata": hit.entity.get("metadata", {}),
+                        
+                        # v3新增字段
+                        "publish_date": hit.entity.get("publish_date", 0),
+                        "page_number": hit.entity.get("page_number", 0),
+                        "file_path": hit.entity.get("file_path", ""),
+                        "chunk_length": hit.entity.get("chunk_length", 0),
+                        "importance_score": hit.entity.get("importance_score", 0.0)
                     }
                     
                     result = SearchResult(

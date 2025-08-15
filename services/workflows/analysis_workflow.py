@@ -291,10 +291,10 @@ class AnalysisWorkflow:
         try:
             expert = self.coordinator.experts.get('rights_issue')
             if expert:
-                result = await expert.analyze_rights_issue_event(
+                result = await expert.extract_rights_issue_info(
                     stock_code=state['stock_code'],
                     company_name=state['company_name'],
-                    event_date=state['event_date']
+                    announcement_date=state['event_date']
                 )
                 return {"rights_issue_analysis": result}
             return {}

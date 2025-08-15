@@ -38,13 +38,13 @@ SiliconFlow LLM 聊天服务客户端 - HKEX多Agent系统核心LLM服务
 """
 
 import asyncio
-import httpx
-import time
-from typing import List, Optional, Dict, Any, Union, AsyncGenerator
-from dataclasses import dataclass
-import logging
-from asyncio_throttle import Throttler
 import json
+import logging
+from dataclasses import dataclass
+from typing import List, Optional, Dict, Union, AsyncGenerator
+
+import httpx
+from asyncio_throttle import Throttler
 
 from config.settings import settings
 
@@ -93,7 +93,7 @@ class ChatMessage:
     name: Optional[str] = None
 
 
-@dataclass 
+@dataclass
 class ChatResponse:
     """
     聊天响应数据类 - LLM API的标准响应格式
@@ -251,14 +251,9 @@ class SiliconFlowChatClient:
         >>> async with SiliconFlowChatClient() as client:
         ...     response = await client.simple_chat("请分析市场趋势")
     """
-    
-    def __init__(self,
-                 api_key: Optional[str] = None,
-                 api_base: Optional[str] = None,
-                 model: Optional[str] = None,
-                 timeout: int = 888,
-                 max_retries: int = 6,
-                 rate_limit: int = 1000):  # 每秒最大请求数
+
+    def __init__(self, api_key: Optional[str] = None, api_base: Optional[str] = None, model: Optional[str] = None,
+                 timeout: int = 888, max_retries: int = 6, rate_limit: int = 1000):  # 每秒最大请求数
         """
         初始化SiliconFlow LLM客户端 - 完整的客户端配置和资源准备
         
@@ -321,26 +316,18 @@ class SiliconFlowChatClient:
         self.model = model or settings.siliconflow_chat_model
         self.timeout = timeout
         self.max_retries = max_retries
-        
+
         # 速率限制器
         self.throttler = Throttler(rate_limit=rate_limit, period=1.0)
-        
+
         # HTTP客户端配置
-        self.client = httpx.AsyncClient(
-            timeout=self.timeout,
-            headers={
-                "Authorization": f"Bearer {self.api_key}",
-                "Content-Type": "application/json"
-            }
-        )
-        
+        self.client = httpx.AsyncClient(timeout=self.timeout,
+            headers={"Authorization": f"Bearer {self.api_key}", "Content-Type": "application/json"})
+
         logger.info(f"初始化SiliconFlow聊天客户端 - 模型: {self.model}, 速率限制: {rate_limit}/s")
-    
-    async def chat(self,
-                  messages: List[ChatMessage],
-                  temperature: float = 0.1,
-                  max_tokens: Optional[int] = None,
-                  stream: bool = False) -> Union[ChatResponse, AsyncGenerator[StreamingChatResponse, None]]:
+
+    async def chat(self, messages: List[ChatMessage], temperature: float = 0.1, max_tokens: Optional[int] = None,
+                   stream: bool = False) -> Union[ChatResponse, AsyncGenerator[StreamingChatResponse, None]]:
         """
         执行AI聊天对话 - 核心推理接口
         
@@ -411,11 +398,9 @@ class SiliconFlowChatClient:
             return self._chat_stream(messages, temperature, max_tokens)
         else:
             return await self._chat_sync(messages, temperature, max_tokens)
-    
-    async def _chat_sync(self,
-                        messages: List[ChatMessage],
-                        temperature: float,
-                        max_tokens: Optional[int]) -> ChatResponse:
+
+    async def _chat_sync(self, messages: List[ChatMessage], temperature: float,
+                         max_tokens: Optional[int]) -> ChatResponse:
         """
         同步聊天实现 - 一次性返回完整AI响应
         
@@ -480,7 +465,7 @@ class SiliconFlowChatClient:
             - 资源自动清理防止泄漏
         """
         url = f"{self.api_base.rstrip('/')}/chat/completions"
-        
+
         # 转换消息格式
         formatted_messages = []
         for msg in messages:
@@ -488,42 +473,32 @@ class SiliconFlowChatClient:
             if msg.name:
                 formatted_msg["name"] = msg.name
             formatted_messages.append(formatted_msg)
-        
-        payload = {
-            "model": self.model,
-            "messages": formatted_messages,
-            "temperature": temperature,
-            "stream": False
-        }
-        
+
+        payload = {"model": self.model, "messages": formatted_messages, "temperature": temperature, "stream": False}
+
         if max_tokens:
             payload["max_tokens"] = max_tokens
-        
+
         for attempt in range(self.max_retries + 1):
             try:
                 # 应用速率限制
                 async with self.throttler:
                     response = await self.client.post(url, json=payload)
                     response.raise_for_status()
-                    
+
                     data = response.json()
-                    
+
                     # 解析响应
                     choice = data["choices"][0]
                     content = choice["message"]["content"]
                     finish_reason = choice["finish_reason"]
                     usage = data.get("usage", {})
-                    
+
                     logger.debug(f"聊天完成，使用 {usage.get('total_tokens', 0)} tokens")
-                    
-                    return ChatResponse(
-                        content=content,
-                        model=data.get("model", self.model),
-                        usage=usage,
-                        finish_reason=finish_reason,
-                        total_tokens=usage.get("total_tokens", 0)
-                    )
-                    
+
+                    return ChatResponse(content=content, model=data.get("model", self.model), usage=usage,
+                        finish_reason=finish_reason, total_tokens=usage.get("total_tokens", 0))
+
             except httpx.HTTPStatusError as e:
                 if e.response.status_code == 429:  # 速率限制
                     wait_time = min(2 ** attempt, 60)
@@ -536,22 +511,20 @@ class SiliconFlowChatClient:
                 else:
                     logger.error(f"HTTP错误 {e.response.status_code}: {e.response.text}")
                     raise
-                    
+
             except (httpx.RequestError, asyncio.TimeoutError) as e:
                 wait_time = min(2 ** attempt, 30)
                 logger.warning(f"网络错误: {e}，等待 {wait_time} 秒后重试...")
                 await asyncio.sleep(wait_time)
-                
+
             except Exception as e:
                 logger.error(f"聊天请求失败: {e}")
                 raise
-        
+
         raise Exception(f"聊天请求失败，已重试 {self.max_retries} 次")
-    
-    async def _chat_stream(self,
-                          messages: List[ChatMessage],
-                          temperature: float,
-                          max_tokens: Optional[int]) -> AsyncGenerator[StreamingChatResponse, None]:
+
+    async def _chat_stream(self, messages: List[ChatMessage], temperature: float, max_tokens: Optional[int]) -> \
+    AsyncGenerator[StreamingChatResponse, None]:
         """
         流式聊天实现 - 实时流式返回AI响应片段
         
@@ -614,7 +587,7 @@ class SiliconFlowChatClient:
             返回后需使用async for语法进行迭代，不能直接await
         """
         url = f"{self.api_base.rstrip('/')}/chat/completions"
-        
+
         # 转换消息格式
         formatted_messages = []
         for msg in messages:
@@ -622,54 +595,46 @@ class SiliconFlowChatClient:
             if msg.name:
                 formatted_msg["name"] = msg.name
             formatted_messages.append(formatted_msg)
-        
-        payload = {
-            "model": self.model,
-            "messages": formatted_messages,
-            "temperature": temperature,
-            "stream": True
-        }
-        
+
+        payload = {"model": self.model, "messages": formatted_messages, "temperature": temperature, "stream": True}
+
         if max_tokens:
             payload["max_tokens"] = max_tokens
-        
+
         for attempt in range(self.max_retries + 1):
             try:
                 # 应用速率限制
                 async with self.throttler:
                     async with self.client.stream("POST", url, json=payload) as response:
                         response.raise_for_status()
-                        
+
                         full_content = ""
-                        
+
                         async for line in response.aiter_lines():
                             if line.startswith("data: "):
                                 data_str = line[6:]  # 去掉 "data: " 前缀
-                                
+
                                 if data_str.strip() == "[DONE]":
                                     break
-                                
+
                                 try:
                                     data = json.loads(data_str)
                                     choice = data["choices"][0]
-                                    
+
                                     if "delta" in choice and "content" in choice["delta"]:
                                         delta = choice["delta"]["content"]
                                         full_content += delta
-                                        
-                                        yield StreamingChatResponse(
-                                            content=full_content,
-                                            delta=delta,
+
+                                        yield StreamingChatResponse(content=full_content, delta=delta,
                                             finish_reason=choice.get("finish_reason"),
-                                            model=data.get("model", self.model)
-                                        )
-                                
+                                            model=data.get("model", self.model))
+
                                 except json.JSONDecodeError:
                                     # 跳过无法解析的行
                                     continue
-                
+
                 return  # 成功完成，退出重试循环
-                
+
             except httpx.HTTPStatusError as e:
                 if e.response.status_code == 429:  # 速率限制
                     wait_time = min(2 ** attempt, 60)
@@ -682,18 +647,18 @@ class SiliconFlowChatClient:
                 else:
                     logger.error(f"HTTP错误 {e.response.status_code}: {e.response.text}")
                     raise
-                    
+
             except (httpx.RequestError, asyncio.TimeoutError) as e:
                 wait_time = min(2 ** attempt, 30)
                 logger.warning(f"网络错误: {e}，等待 {wait_time} 秒后重试...")
                 await asyncio.sleep(wait_time)
-                
+
             except Exception as e:
                 logger.error(f"流式聊天请求失败: {e}")
                 raise
-        
+
         raise Exception(f"流式聊天请求失败，已重试 {self.max_retries} 次")
-    
+
     async def simple_chat(self, prompt: str, system_prompt: Optional[str] = None) -> str:
         """
         简化聊天接口 - 便捷的单轮对话方法
@@ -749,15 +714,15 @@ class SiliconFlowChatClient:
         Space Complexity: O(1) relative to message construction overhead
         """
         messages = []
-        
+
         if system_prompt:
             messages.append(ChatMessage(role="system", content=system_prompt))
-        
+
         messages.append(ChatMessage(role="user", content=prompt))
-        
+
         response = await self.chat(messages)
         return response.content
-    
+
     async def close(self):
         """
         关闭客户端并清理所有资源
@@ -795,7 +760,7 @@ class SiliconFlowChatClient:
         """
         await self.client.aclose()
         logger.info("SiliconFlow聊天客户端已关闭")
-    
+
     async def __aenter__(self):
         """
         异步上下文管理器入口
@@ -814,7 +779,7 @@ class SiliconFlowChatClient:
             # 客户端在此处自动关闭
         """
         return self
-    
+
     async def __aexit__(self, exc_type, exc_val, exc_tb):
         """
         异步上下文管理器出口
