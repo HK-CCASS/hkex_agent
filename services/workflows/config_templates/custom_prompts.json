@@ -1,0 +1,37 @@
+{
+  "workflow_name": "custom_prompts",
+  "description": "自定义提示词工作流示例",
+  "execution_mode": "sequential",
+  "quality_check_enabled": true,
+  "max_retries": 3,
+  "timeout_seconds": 600,
+  "global_context": "使用自定义提示词进行深度分析",
+  "agents": [
+    {
+      "agent_type": "rights_issue",
+      "enabled": true,
+      "priority": 1,
+      "depends_on": [],
+      "custom_prompts": {
+        "system_prompt": "你是一个供股专家，拥有20年的香港股市经验",
+        "user_question": "请详细分析这次供股对投资者的影响，包括稀释效应和财务影响",
+        "context_prompt": "考虑香港市场的特殊性和监管环境",
+        "output_format": "详细的供股影响分析报告，包括量化计算"
+      }
+    },
+    {
+      "agent_type": "market",
+      "enabled": true,
+      "priority": 2,
+      "depends_on": [
+        "rights_issue"
+      ],
+      "custom_prompts": {
+        "system_prompt": "你是一个资深的港股市场分析师",
+        "user_question": "基于供股分析，评估股票的市场前景和投资价值",
+        "context_prompt": "结合供股影响和当前市场环境进行分析",
+        "output_format": "市场前景分析和投资评级"
+      }
+    }
+  ]
+}

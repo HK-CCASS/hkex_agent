@@ -231,7 +231,9 @@ class RightsIssueExpert(BaseExpertAgent):
             相关文档列表
         """
         try:
+            logger.info(f"stock_code: {stock_code}")
             milvus_stock_code = to_milvus_format(stock_code)
+            logger.info(f"milvus_stock_code: {milvus_stock_code}")
 
             # 基础搜索查询
             search_queries = [
@@ -253,8 +255,7 @@ class RightsIssueExpert(BaseExpertAgent):
                 documents = await self.search_tool.enhanced_search(
                     query=query,
                     stock_code=milvus_stock_code,
-                    document_types=["供股", "公告及通告","有效接納及申請結果"],
-
+                    document_types=["供股", "公告及通告","上市文件","有效接納及申請結果"],
                     top_k=200,
                     score_threshold=0.3
                 )
@@ -417,9 +418,6 @@ class RightsIssueExpert(BaseExpertAgent):
             最后接纳时间：
             接纳结果公告日期：
             派送日：
-            新股上市日期：
-            新股交易代码：
-            新股简称：
             状态：
 
             二、财务与股本
@@ -450,9 +448,6 @@ class RightsIssueExpert(BaseExpertAgent):
             招股章程寄发日期：
             权证/股证寄发日期：
             股权登记日：
-            最后过户日期：
-            暂停过户起始日：
-            暂停过户结束日：
             有效接纳份数：
             有效接纳股份数（股）：
             有效接纳占比：
@@ -521,8 +516,8 @@ class RightsIssueExpert(BaseExpertAgent):
             return "无相关文档"
 
         doc_summaries = []
-        for i, doc in enumerate(documents[:100], 1):  # 最多使用5个文档
-            content = doc.get("content", "")[:2000]  # 限制长度
+        for i, doc in enumerate(documents[:200], 1):  # 最多使用5个文档
+            content = doc.get("content", "")[:6666]  # 限制长度
             score = doc.get("relevance_score", 0)
             doc_type = doc.get("document_type", "未知")
             

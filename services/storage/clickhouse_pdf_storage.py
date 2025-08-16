@@ -291,7 +291,7 @@ class ClickHousePDFStorage:
                                    limit: int = 20) -> List[Dict[str, Any]]:
         """获取候选文档列表（用于增强检索）"""
         try:
-            conditions = ["processing_status = 'completed'"]
+            conditions = ["processing_status IN ('processing', 'completed')"]
             params = {}
             
             # 构建查询条件

@@ -1,0 +1,50 @@
+{
+  "workflow_name": "rights_issue_focused",
+  "description": "供股专项深度分析工作流",
+  "execution_mode": "parallel",
+  "quality_check_enabled": true,
+  "max_retries": 3,
+  "timeout_seconds": 500,
+  "global_context": "专注于供股事件的深度分析，提供全面的投资建议",
+  "agents": [
+    {
+      "agent_type": "rights_issue",
+      "enabled": true,
+      "priority": 1,
+      "depends_on": [],
+      "custom_prompts": {
+        "system_prompt": "你是供股分析的顶级专家，请进行最详细的分析",
+        "user_question": "请从多个角度深度分析这次供股，包括财务影响、股权稀释、资金用途等",
+        "context_prompt": "提供最全面的供股分析",
+        "output_format": "详尽的供股分析报告"
+      }
+    },
+    {
+      "agent_type": "market",
+      "enabled": true,
+      "priority": 1,
+      "depends_on": [],
+      "custom_prompts": {
+        "system_prompt": "从市场角度深度分析供股的影响",
+        "user_question": "供股对股价、流动性和市场情绪的影响如何？",
+        "context_prompt": "重点分析供股的市场影响",
+        "output_format": "市场影响分析报告"
+      }
+    },
+    {
+      "agent_type": "summary",
+      "enabled": true,
+      "priority": 2,
+      "depends_on": [
+        "rights_issue",
+        "market"
+      ],
+      "custom_prompts": {
+        "system_prompt": "你是供股投资决策专家，请提供明确的投资建议",
+        "user_question": "基于详细分析，投资者应该如何应对这次供股？",
+        "context_prompt": "提供具体的操作建议",
+        "output_format": "供股投资决策报告"
+      }
+    }
+  ]
+}
