@@ -1,592 +1,420 @@
 # HKEX 工作流系统
 
-> **HKEX Multi-Agent Analysis Workflow System**  
-> 基于LangGraph的智能企业行动分析工作流引擎
+这是港交所多Agent分析系统的自定义工作流模块，提供完全可配置的多专家Agent协同分析能力。
 
-## 📋 目录
+## 🚀 核心特性
 
-- [系统概述](#系统概述)
-- [架构设计](#架构设计)
-- [核心组件](#核心组件)
-- [工作流引擎](#工作流引擎)
-- [共享组件](#共享组件)
-- [快速开始](#快速开始)
-- [使用示例](#使用示例)
-- [配置说明](#配置说明)
-- [扩展开发](#扩展开发)
-- [故障排除](#故障排除)
+### 📋 多Agent协同
+- **供股专家Agent**: 专门分析供股事件的财务影响和投资价值
+- **总结Agent**: 整合多个专家分析结果，提供综合投资建议
+- **市场分析Agent**: 评估企业行动对股价和市场的影响
+- **配股分析Agent**: 专门处理配股事件分析
+- **合股分析Agent**: 专门处理合股事件分析
 
-## 🎯 系统概述
+### ⚙️ 灵活配置
+- **执行模式**: 支持并行（parallel）和顺序（sequential）执行
+- **自定义提示词**: 为每个Agent定制系统提示词、用户问题和输出格式
+- **依赖管理**: 灵活定义Agent之间的依赖关系
+- **质量控制**: 内置质量评估和自动重试机制
 
-HKEX工作流系统是一个基于**LangGraph**构建的智能多Agent协作分析平台，专门用于香港交易所（HKEX）企业行动的自动化分析和处理。系统支持供股（Rights Issue）、配股（Placement）、合股（Consolidation）等多种企业行动类型的深度分析。
+### 📝 预设模板
+- **供股专项分析**: 专门针对供股事件的深度分析
+- **综合多专家分析**: 调用多个专家的全方位分析
+- **快速分析**: 时间敏感的快速分析模式
+- **顺序执行流程**: 按逻辑顺序的深度分析
+- **自定义提示词模板**: 展示高度定制化的分析能力
 
-### ✨ 核心特性
-
-- 🔄 **多Agent协作**: 支持并行/串行多专家Agent协同分析
-- 🧩 **模块化设计**: 基于共享组件的可扩展架构
-- ⚡ **高性能执行**: LangGraph状态图优化的异步执行
-- 🔧 **灵活配置**: 完全可配置的工作流和Agent组合
-- 📊 **质量保证**: 内置质量检查和智能重试机制
-- 🎛️ **实时监控**: 完整的执行状态跟踪和错误处理
-
-### 📈 性能指标
-
-- **代码重复率**: < 5% (重构后降低了40%+)
-- **执行并发度**: 支持最多10个Agent并行执行
-- **平均响应时间**: < 30秒 (标准企业行动分析)
-- **质量准确率**: > 85% (基于信心度评估)
-
-## 🏗️ 架构设计
+## 📁 项目结构
 
 ```
 services/workflows/
-├── __init__.py                     # 包初始化和导出
-├── analysis_workflow.py           # 标准分析工作流引擎
-├── custom_workflow.py             # 自定义工作流引擎
-└── shared/                        # 共享组件库
-    ├── __init__.py                # 共享组件导出
-    ├── quality_checker.py         # 质量检查器
-    ├── confidence_extractor.py    # 信心度提取器
-    └── retry_manager.py           # 重试管理器
+├── __init__.py                 # 包初始化
+├── custom_workflow.py          # 自定义工作流核心实现
+├── workflow_manager.py         # 工作流管理器
+├── summary_agent.py           # 总结Agent实现
+├── config_templates/          # 预设配置模板
+│   ├── __init__.py
+│   ├── template_loader.py     # 模板加载器
+│   ├── rights_issue_focused.json    # 供股专项分析模板
+│   ├── comprehensive.json           # 综合分析模板
+│   ├── fast_analysis.json          # 快速分析模板
+│   ├── sequential_flow.json        # 顺序执行模板
+│   └── custom_prompts.json         # 自定义提示词模板
+└── README.md                  # 本文档
 ```
 
-### 🔗 系统依赖
+## 🔧 快速开始
+
+### 1. 基本用法
 
 ```python
-# 核心框架
-from langgraph.graph import StateGraph, END, START
-from langchain_core.messages import BaseMessage
-
-# 业务组件
+from services.workflows import WorkflowManager, CustomWorkflowConfig
 from services.agents.multi_agent_coordinator import MultiAgentCoordinator
-from services.workflows.shared import QualityChecker, ConfidenceExtractor, RetryManager
-```
-
-## 🧩 核心组件
-
-### 1. 工作流引擎 (Workflow Engines)
-
-#### 🔸 AnalysisWorkflow
-**标准分析工作流**，适用于常规企业行动分析场景。
-
-```python
-from services.workflows.analysis_workflow import AnalysisWorkflow
 
 # 初始化
-workflow = AnalysisWorkflow(coordinator)
+coordinator = MultiAgentCoordinator()
+await coordinator.initialize()
 
-# 执行分析
-result = await workflow.execute_analysis(
+workflow_manager = WorkflowManager(coordinator.manager)
+
+# 使用预设模板
+result = await workflow_manager.execute_template(
+    template_id="rights_issue_focused",
+    action_type="rights_issue", 
     stock_code="00700",
-    action_type="rights_issue",
-    company_name="腾讯控股",
-    event_date="2024-01-15"
+    company_name="腾讯控股"
 )
 ```
 
-**特性:**
-- 🎯 **固定流程**: 预定义的7步分析流程
-- ⚡ **并行执行**: 专家Agent并行分析提升效率
-- 🛡️ **容错机制**: 自动错误恢复和重试
-- 📊 **质量保证**: 内置质量检查和信心度评估
-
-#### 🔸 CustomAnalysisWorkflow
-**自定义工作流引擎**，支持完全可配置的分析流程。
+### 2. 自定义工作流
 
 ```python
-from services.workflows.custom_workflow import CustomAnalysisWorkflow, AgentType
+from services.workflows import (
+    CustomWorkflowConfig, AgentType, AgentConfig, 
+    CustomPromptConfig, ExecutionMode
+)
 
 # 创建自定义配置
-config = workflow.create_workflow_config(
-    workflow_name="深度供股分析",
-    description="针对复杂供股事件的深度分析",
-    enabled_agents=[AgentType.RIGHTS_ISSUE, AgentType.MARKET, AgentType.SUMMARY],
-    execution_mode="sequential",
-    max_retries=3
+agents = [
+    AgentConfig(
+        agent_type=AgentType.RIGHTS_ISSUE,
+        enabled=True,
+        priority=1,
+        custom_prompts=CustomPromptConfig(
+            system_prompt="你是专业的供股分析师...",
+            user_question="请分析这次供股的投资价值...",
+            output_format="结构化的分析报告"
+        )
+    ),
+    AgentConfig(
+        agent_type=AgentType.SUMMARY,
+        enabled=True,
+        priority=2,
+        depends_on=[AgentType.RIGHTS_ISSUE],
+        custom_prompts=CustomPromptConfig(
+            system_prompt="你是投资顾问...",
+            user_question="基于分析结果提供投资建议..."
+        )
+    )
+]
+
+config = CustomWorkflowConfig(
+    workflow_name="我的自定义分析",
+    description="定制化的供股分析工作流",
+    agents=agents,
+    execution_mode=ExecutionMode.SEQUENTIAL.value,
+    global_context="重点关注风险控制和投资价值",
+    max_retries=2,
+    timeout_seconds=600
 )
 
 # 执行自定义工作流
-result = await workflow.execute_custom_workflow(
+result = await workflow_manager.execute_custom_workflow(
+    config=config,
+    action_type="rights_issue",
+    stock_code="00700"
+)
+```
+
+## 📚 API参考
+
+### WorkflowManager
+
+主要的工作流管理类，提供模板执行和自定义工作流功能。
+
+#### 方法
+
+- `execute_template(template_id, action_type, stock_code, **kwargs)`: 执行预设模板
+- `execute_custom_workflow(config, action_type, stock_code, **kwargs)`: 执行自定义工作流
+- `list_templates()`: 列出所有可用模板
+- `get_execution_history(limit)`: 获取执行历史
+- `get_execution_statistics()`: 获取执行统计信息
+
+### CustomWorkflowConfig
+
+工作流配置类，定义工作流的行为和参数。
+
+#### 主要属性
+
+- `workflow_name`: 工作流名称
+- `description`: 工作流描述  
+- `agents`: Agent配置列表
+- `execution_mode`: 执行模式（"parallel" 或 "sequential"）
+- `global_context`: 全局上下文信息
+- `quality_check_enabled`: 是否启用质量检查
+- `max_retries`: 最大重试次数
+- `timeout_seconds`: 超时时间（秒）
+
+### AgentConfig
+
+单个Agent的配置类。
+
+#### 主要属性
+
+- `agent_type`: Agent类型（AgentType枚举）
+- `enabled`: 是否启用
+- `priority`: 执行优先级
+- `depends_on`: 依赖的其他Agent列表
+- `timeout`: 执行超时时间
+- `retry_count`: 重试次数
+- `custom_prompts`: 自定义提示词配置
+
+### CustomPromptConfig
+
+自定义提示词配置类。
+
+#### 主要属性
+
+- `system_prompt`: 系统提示词（定义Agent角色）
+- `user_question`: 用户问题（指定分析任务）
+- `context_prompt`: 上下文提示词（提供背景信息）
+- `output_format`: 输出格式要求
+
+## 🎯 使用场景
+
+### 1. 供股事件分析
+
+```python
+# 使用供股专项模板
+result = await workflow_manager.execute_template(
+    template_id="rights_issue_focused",
+    action_type="rights_issue",
     stock_code="00700",
+    company_name="腾讯控股",
+    global_context="重点关注供股价格合理性和稀释影响"
+)
+```
+
+### 2. 快速市场反应分析
+
+```python
+# 使用快速分析模板
+result = await workflow_manager.execute_template(
+    template_id="fast_analysis", 
+    action_type="rights_issue",
+    stock_code="00700",
+    max_retries=1,
+    timeout_seconds=120
+)
+```
+
+### 3. 多维度综合分析
+
+```python
+# 使用综合分析模板
+result = await workflow_manager.execute_template(
+    template_id="comprehensive",
     action_type="rights_issue", 
-    workflow_config=config
+    stock_code="00700",
+    global_context="多专家协同分析，关注技术面和基本面"
 )
 ```
 
-**特性:**
-- 🎛️ **完全可配置**: Agent组合、执行顺序、重试策略均可定制
-- 🔧 **自定义提示词**: 支持个性化的Agent提示词配置
-- 📈 **优先级调度**: 基于依赖关系的智能调度
-- 🔄 **执行模式**: 支持并行(parallel)和串行(sequential)执行
+## 🔧 模板系统
 
-### 2. 共享组件库 (Shared Components)
+### 预设模板
 
-#### 🔸 QualityChecker
-**统一质量检查器**，提供标准化的分析质量评估。
+| 模板ID | 名称 | 描述 | 适用场景 |
+|--------|------|------|----------|
+| `rights_issue_focused` | 供股专项分析 | 专门针对供股的深度分析 | 供股事件的详细评估 |
+| `comprehensive` | 综合多专家分析 | 多专家协同的全方位分析 | 复杂企业行动的综合评估 |
+| `fast_analysis` | 快速分析 | 时间敏感的快速分析 | 紧急情况下的快速决策 |
+| `sequential_flow` | 顺序执行流程 | 按逻辑顺序的深度分析 | 需要层层递进的分析场景 |
+| `custom_prompts` | 自定义提示词模板 | 展示定制化能力的模板 | 特殊分析需求的定制化场景 |
+
+### 创建自定义模板
 
 ```python
-from services.workflows.shared import QualityChecker
+from services.workflows.config_templates import get_template_loader
 
-checker = QualityChecker(quality_threshold=0.7)
+loader = get_template_loader()
 
-# 执行质量检查
-result = await checker.check_quality(
-    analyses=[analysis1, analysis2, analysis3],
-    extract_confidence_func=confidence_extractor.extract_confidence
+# 创建自定义模板
+success = loader.create_custom_template(
+    template_id="my_template",
+    name="我的专用模板", 
+    description="专门为特定需求设计的模板",
+    config=my_workflow_config
 )
-
-print(f"质量分数: {result['quality_score']}")
-print(f"有效分析数: {result['valid_count']}")
 ```
 
-#### 🔸 ConfidenceExtractor  
-**信心度提取器**，智能提取分析结果中的信心度指标。
+## 📊 执行结果
 
-```python
-from services.workflows.shared import ConfidenceExtractor
-
-extractor = ConfidenceExtractor(default_confidence=0.7)
-
-# 单个分析结果提取
-confidence = extractor.extract_confidence(analysis_result)
-
-# 批量提取
-confidence_scores = extractor.extract_confidence_batch({
-    "rights_issue": rights_analysis,
-    "market": market_analysis
-})
-```
-
-#### 🔸 RetryManager
-**重试管理器**，提供智能的重试决策和控制。
-
-```python
-from services.workflows.shared import RetryManager
-
-manager = RetryManager(quality_threshold=0.6, max_retries=2)
-
-# 重试决策
-decision = manager.should_retry(quality_score=0.4, error_count=1)
-# 返回: "retry", "continue", 或 "error"
-
-# 基于状态的重试决策
-decision = manager.should_retry_with_state(workflow_state)
-```
-
-## 🚀 快速开始
-
-### 1. 环境要求
-
-```bash
-# Python 版本
-Python >= 3.8
-
-# 主要依赖
-pip install langgraph langchain-core asyncio
-```
-
-### 2. 基础使用
-
-```python
-import asyncio
-from services.agents.multi_agent_coordinator import MultiAgentCoordinator
-from services.workflows.analysis_workflow import AnalysisWorkflow
-
-async def main():
-    # 1. 初始化协调器
-    coordinator = MultiAgentCoordinator()
-    
-    # 2. 创建工作流
-    workflow = AnalysisWorkflow(coordinator)
-    
-    # 3. 执行分析
-    result = await workflow.execute_analysis(
-        stock_code="00700",
-        action_type="rights_issue",
-        company_name="腾讯控股",
-        event_date="2024-01-15",
-        max_retries=2
-    )
-    
-    # 4. 处理结果
-    if result['workflow_status'] == 'completed':
-        print("✅ 分析完成")
-        print(f"🎯 最终建议: {result['final_recommendation']}")
-    else:
-        print("❌ 分析失败")
-        print(f"❓ 错误信息: {result.get('error', 'Unknown error')}")
-
-# 运行
-asyncio.run(main())
-```
-
-### 3. 进阶配置
-
-```python
-from services.workflows.custom_workflow import (
-    CustomAnalysisWorkflow, 
-    AgentType, 
-    CustomPromptConfig
-)
-
-async def advanced_analysis():
-    coordinator = MultiAgentCoordinator()
-    workflow = CustomAnalysisWorkflow(coordinator)
-    
-    # 自定义提示词
-    custom_prompts = {
-        AgentType.RIGHTS_ISSUE: CustomPromptConfig(
-            system_prompt="你是香港股市供股分析专家...",
-            user_question="请深度分析该供股事件的市场影响",
-            context_prompt="重点关注资金用途和摊薄效应",
-            output_format="请以JSON格式返回结构化分析"
-        )
-    }
-    
-    # 创建配置
-    config = workflow.create_workflow_config(
-        workflow_name="深度供股分析",
-        description="针对复杂供股事件的深度分析",
-        enabled_agents=[AgentType.RIGHTS_ISSUE, AgentType.MARKET, AgentType.SUMMARY],
-        custom_prompts=custom_prompts,
-        global_context="当前市场处于高波动期，需特别关注流动性影响",
-        execution_mode="sequential",
-        max_retries=3
-    )
-    
-    # 执行分析
-    result = await workflow.execute_custom_workflow(
-        stock_code="00700",
-        action_type="rights_issue",
-        workflow_config=config,
-        company_name="腾讯控股",
-        event_date="2024-01-15"
-    )
-    
-    return result
-
-# 运行进阶分析
-result = asyncio.run(advanced_analysis())
-```
-
-## ⚙️ 配置说明
-
-### 工作流配置 (CustomWorkflowConfig)
+工作流执行结果包含以下信息：
 
 ```python
 {
-    "workflow_name": "自定义工作流名称",
-    "description": "工作流描述",
-    "agents": [
-        {
-            "agent_type": AgentType.RIGHTS_ISSUE,
-            "enabled": True,
-            "priority": 1,
-            "depends_on": [],
-            "custom_prompts": {
-                "system_prompt": "系统提示词",
-                "user_question": "用户问题",
-                "context_prompt": "上下文提示",
-                "output_format": "输出格式"
-            }
+    "workflow_name": "供股专项分析",
+    "workflow_status": "completed",
+    "start_time": "2024-01-01T10:00:00",
+    "end_time": "2024-01-01T10:05:30", 
+    "agent_results": {
+        "rights_issue": {
+            "status": "completed",
+            "execution_time": 180.5,
+            "result": {...},
+            "quality_score": 0.85
+        },
+        "summary": {
+            "status": "completed", 
+            "execution_time": 90.2,
+            "result": {...},
+            "quality_score": 0.92
         }
-    ],
-    "global_context": "全局上下文信息",
-    "execution_mode": "parallel|sequential",
-    "quality_check_enabled": True,
-    "max_retries": 2,
-    "timeout_seconds": 300
+    },
+    "final_result": {
+        "executive_summary": "...",
+        "investment_recommendation": {...},
+        "key_insights": [...],
+        "risk_assessment": {...}
+    },
+    "quality_metrics": {
+        "total_agents": 2,
+        "successful_agents": 2,
+        "success_rate": 1.0,
+        "average_quality_score": 0.885
+    }
 }
 ```
 
-### Agent类型 (AgentType)
+## 🛠️ 高级特性
 
-| Agent类型 | 描述 | 主要功能 |
-|---------|------|---------|
-| `RIGHTS_ISSUE` | 供股专家 | 供股方案分析、价格评估、股东影响 |
-| `PLACEMENT` | 配股专家 | 配股结构分析、市场影响、估值评估 |
-| `CONSOLIDATION` | 合股专家 | 合股比例分析、流动性影响、技术分析 |
-| `MARKET` | 市场专家 | 市场环境分析、板块对比、宏观影响 |
-| `SUMMARY` | 汇总专家 | 综合分析、投资建议、风险评估 |
+### 1. 错误恢复
 
-## 🔧 扩展开发
+系统支持自动重试和错误恢复机制：
 
-### 1. 添加新的Agent类型
+- **自动重试**: Agent执行失败时自动重试
+- **依赖检查**: 确保依赖的Agent成功执行后再继续
+- **部分成功**: 即使部分Agent失败也能获得可用结果
 
-```python
-# 1. 扩展AgentType枚举
-class AgentType(Enum):
-    RIGHTS_ISSUE = "rights_issue"
-    PLACEMENT = "placement"
-    CONSOLIDATION = "consolidation"
-    MARKET = "market"
-    SUMMARY = "summary"
-    # 新增Agent类型
-    ESG = "esg"  # ESG分析专家
-    TECHNICAL = "technical"  # 技术分析专家
+### 2. 质量控制
 
-# 2. 在CustomAnalysisWorkflow中添加处理逻辑
-async def _execute_single_agent(self, state, agent_config, existing_results):
-    agent_type = agent_config['agent_type']
-    
-    if agent_type == AgentType.ESG:
-        expert = self.coordinator.experts.get('esg')
-        result = await expert.analyze_esg_impact(
-            stock_code=state['stock_code'],
-            company_name=state['company_name']
-        )
-    # ... 其他处理逻辑
-```
+内置多层质量控制机制：
 
-### 2. 创建自定义工作流
+- **输入验证**: 验证工作流配置的有效性
+- **执行监控**: 实时监控Agent执行状态
+- **结果评估**: 对分析结果进行质量评分
+- **一致性检查**: 检查多个Agent结果的一致性
 
-```python
-class MyCustomWorkflow(CustomAnalysisWorkflow):
-    """自定义的特殊工作流"""
-    
-    def __init__(self, coordinator: MultiAgentCoordinator):
-        super().__init__(coordinator)
-        # 添加自定义配置
-        self.my_custom_configs = self._create_my_configs()
-    
-    def _create_my_configs(self):
-        """创建自定义配置"""
-        return {
-            "high_frequency_analysis": CustomWorkflowConfig(
-                workflow_name="高频交易分析",
-                description="针对日内交易的快速分析",
-                # ... 自定义配置
-            )
-        }
-    
-    async def _my_custom_step(self, state):
-        """自定义处理步骤"""
-        # 实现自定义逻辑
-        pass
-```
+### 3. 性能监控
 
-### 3. 自定义共享组件
+提供详细的性能监控和统计：
 
-```python
-from services.workflows.shared.quality_checker import QualityChecker
+- **执行时间**: 记录每个Agent和整体工作流的执行时间
+- **成功率**: 统计工作流和Agent的成功率
+- **使用频率**: 跟踪模板的使用频率
+- **质量趋势**: 分析分析质量的变化趋势
 
-class MyQualityChecker(QualityChecker):
-    """自定义质量检查器"""
-    
-    async def check_quality(self, analyses, extract_confidence_func=None):
-        # 调用父类方法
-        result = await super().check_quality(analyses, extract_confidence_func)
-        
-        # 添加自定义质量检查逻辑
-        result['my_custom_metric'] = self._calculate_custom_metric(analyses)
-        
-        return result
-    
-    def _calculate_custom_metric(self, analyses):
-        """计算自定义质量指标"""
-        # 实现自定义逻辑
-        return 0.85
-```
-
-## 📊 监控和调试
-
-### 1. 启用详细日志
-
-```python
-import logging
-
-# 设置工作流日志级别
-logging.getLogger('services.workflows').setLevel(logging.DEBUG)
-
-# 查看执行流程
-workflow = AnalysisWorkflow(coordinator)
-result = await workflow.execute_analysis(...)
-
-# 检查执行步骤
-print("已完成步骤:", result.get('completed_steps', []))
-print("当前步骤:", result.get('current_step', 'unknown'))
-print("错误次数:", result.get('error_count', 0))
-```
-
-### 2. 质量监控
-
-```python
-# 监控分析质量
-confidence_scores = result.get('confidence_scores', {})
-quality_score = result.get('preliminary_insights', {}).get('quality_score', 0.0)
-
-print(f"整体质量分数: {quality_score:.2f}")
-print("各Agent信心度:")
-for agent, score in confidence_scores.items():
-    print(f"  {agent}: {score:.2f}")
-
-# 设置质量告警
-if quality_score < 0.6:
-    print("⚠️ 质量分数过低，建议人工复核")
-```
-
-### 3. 性能分析
-
-```python
-import time
-from datetime import datetime
-
-start_time = time.time()
-result = await workflow.execute_analysis(...)
-execution_time = time.time() - start_time
-
-print(f"执行耗时: {execution_time:.2f}秒")
-print(f"分析时间: {result.get('final_recommendation', {}).get('analysis_summary', {}).get('analysis_time', 'N/A')}")
-```
-
-## 🛠️ 故障排除
+## 🔍 故障排除
 
 ### 常见问题
 
-#### 1. 工作流执行失败
+1. **Agent执行超时**
+   - 检查网络连接和LLM服务状态
+   - 增加timeout配置
+   - 简化分析任务复杂度
 
-**症状**: `workflow_status == "failed"`
+2. **依赖关系错误**
+   - 检查Agent依赖配置是否正确
+   - 确保被依赖的Agent已启用
+   - 避免循环依赖
 
-**排查步骤**:
-```python
-# 检查错误信息
-if result['workflow_status'] == 'failed':
-    error_info = result.get('error', 'No error info')
-    print(f"错误信息: {error_info}")
-    
-    # 检查部分结果
-    partial_results = result.get('final_recommendation', {}).get('partial_results', {})
-    print("部分结果:", partial_results)
-```
+3. **模板加载失败**
+   - 检查JSON格式是否正确
+   - 验证Agent类型是否有效
+   - 确保模板文件路径正确
 
-**解决方案**:
-- 检查Agent配置是否正确
-- 确认所需的专家Agent是否已初始化
-- 验证输入参数格式
-- 检查网络连接和外部依赖
+### 调试建议
 
-#### 2. 质量分数过低
+1. **启用详细日志**
+   ```python
+   import logging
+   logging.getLogger('services.workflows').setLevel(logging.DEBUG)
+   ```
 
-**症状**: `quality_score < 0.5`
+2. **使用快速模板测试**
+   ```python
+   # 先用快速模板测试基本功能
+   result = await workflow_manager.execute_template(
+       template_id="fast_analysis",
+       action_type="rights_issue",
+       stock_code="00700"
+   )
+   ```
 
-**排查步骤**:
-```python
-# 检查各Agent的执行结果
-agent_results = result.get('agent_results', {})
-for agent_type, analysis in agent_results.items():
-    if 'error' in analysis:
-        print(f"{agent_type} 执行失败: {analysis['error']}")
-    else:
-        confidence = confidence_extractor.extract_confidence(analysis)
-        print(f"{agent_type} 信心度: {confidence}")
-```
+3. **检查执行历史**
+   ```python
+   history = workflow_manager.get_execution_history(limit=10)
+   for record in history:
+       print(f"Status: {record['status']}, Error: {record.get('error')}")
+   ```
 
-**解决方案**:
-- 增加重试次数：`max_retries=3`
-- 调整质量阈值：`quality_threshold=0.4`
-- 检查Agent输出格式
-- 优化提示词配置
+## 📈 性能优化
 
-#### 3. 内存使用过高
+### 1. 并行执行
 
-**症状**: 系统内存占用持续增长
-
-**排查步骤**:
-```python
-import tracemalloc
-
-tracemalloc.start()
-result = await workflow.execute_analysis(...)
-current, peak = tracemalloc.get_traced_memory()
-print(f"当前内存: {current / 1024 / 1024:.1f} MB")
-print(f"峰值内存: {peak / 1024 / 1024:.1f} MB")
-```
-
-**解决方案**:
-- 清理消息历史：`messages=[]`
-- 减少并行Agent数量
-- 增加超时设置：`timeout_seconds=600`
-- 定期重启工作流实例
-
-### 日志配置
+对于无依赖的Agent，使用并行执行可以显著提高性能：
 
 ```python
-import logging
-
-# 配置工作流日志
-logging.basicConfig(
-    level=logging.INFO,
-    format='%(asctime)s - %(name)s - %(levelname)s - %(message)s'
+config = CustomWorkflowConfig(
+    execution_mode="parallel",  # 启用并行执行
+    agents=[...]
 )
-
-# 特定组件日志
-logger = logging.getLogger('services.workflows.analysis_workflow')
-logger.setLevel(logging.DEBUG)
 ```
 
-### 调试模式
+### 2. 超时设置
+
+合理设置超时时间以平衡性能和可靠性：
 
 ```python
-# 启用调试模式
-debug_state = AnalysisState(
-    # ... 常规参数
-    messages=[],  # 减少内存占用
-    max_retries=1,  # 快速失败
-)
+# 全局超时
+config.timeout_seconds = 300
 
-# 步进执行
-for step in ['validate_input', 'determine_experts', 'parallel_analysis']:
-    result = await workflow.graph.ainvoke(debug_state)
-    print(f"步骤 {step} 完成: {result.get('current_step')}")
-    if result.get('workflow_status') == 'failed':
-        break
+# Agent级别超时
+agent_config.timeout = 120
 ```
 
-## 📚 参考资料
+### 3. 重试策略
 
-- [LangGraph 官方文档](https://langchain-ai.github.io/langgraph/)
-- [HKEX Agent系统架构文档](../agents/README.md)
-- [企业行动数据规范](../../data/README.md)
-- [API接口文档](../../api/README.md)
+配置合适的重试策略：
+
+```python
+# 全局重试
+config.max_retries = 2
+
+# Agent级别重试
+agent_config.retry_count = 1
+```
 
 ## 🤝 贡献指南
 
-欢迎贡献代码！请遵循以下规范：
+### 1. 添加新的Agent类型
 
-1. **代码风格**: 遵循PEP 8规范
-2. **类型注解**: 使用完整的类型注解
-3. **文档字符串**: 使用Google风格的docstring
-4. **测试覆盖**: 新功能需要包含单元测试
-5. **向后兼容**: 确保API兼容性
+1. 在`AgentType`枚举中添加新类型
+2. 在`CustomWorkflow._get_agent_instance`中添加支持
+3. 实现对应的Agent类
+4. 更新相关文档
 
-### 提交流程
+### 2. 创建新模板
 
-```bash
-# 1. 创建功能分支
-git checkout -b feature/new-workflow-feature
+1. 在`config_templates`目录下创建JSON文件
+2. 按照现有模板格式定义配置
+3. 使用`template_loader`验证模板有效性
+4. 更新README文档
 
-# 2. 开发和测试
-pytest tests/test_workflows.py
+### 3. 优化性能
 
-# 3. 提交代码
-git commit -m "feat: 添加新的工作流功能"
-
-# 4. 创建Pull Request
-git push origin feature/new-workflow-feature
-```
+1. 分析瓶颈点并提出改进方案
+2. 添加缓存机制减少重复计算
+3. 优化Agent执行逻辑
+4. 改进错误处理和重试机制
 
 ## 📄 许可证
 
-本项目采用 MIT 许可证 - 查看 [LICENSE](../../LICENSE) 文件了解详情。
+本项目采用MIT许可证，详情请见LICENSE文件。
 
 ---
 
-## 📞 技术支持
-
-如有问题或建议，请联系:
-
-- **技术团队**: tech-team@hkex-agent.com
-- **问题反馈**: [GitHub Issues](https://github.com/hkex-agent/issues)
-- **文档更新**: 最后更新于 2025-08-15
-
-**🎉 感谢使用 HKEX 工作流系统！**
+**HKEX分析团队**  
+版本: 1.0.0  
+更新日期: 2024-08-18
