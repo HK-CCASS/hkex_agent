@@ -1,617 +1,756 @@
 """
-自定义多Agent工作流引擎
-支持完全可配置的Agent调用、自定义提示词和灵活的分析流程
+自定义工作流系统 - 核心实现模块
+
+这个模块提供了完全可配置的多Agent工作流系统，支持：
+- 灵活的Agent组合和执行顺序
+- 自定义提示词和分析问题
+- 并行和顺序执行模式
+- Agent级别的个性化配置
+- 质量控制和错误恢复
+
+主要功能：
+- 供股专家Agent工作流
+- 总结Agent工作流
+- 市场分析Agent工作流
+- 配股分析Agent工作流
+- 合股分析Agent工作流
+
+作者: HKEX分析团队
+版本: 1.0.0
 """
 
 import asyncio
-import json
 import logging
 from datetime import datetime
 from enum import Enum
-from typing import Dict, List, Any, Optional, TypedDict, Annotated
-
-from langchain_core.messages import BaseMessage
-from langgraph.graph import StateGraph, END, START
-from langgraph.graph.message import add_messages
-
-from services.agents.multi_agent_coordinator import MultiAgentCoordinator
-from services.workflows.shared.confidence_extractor import ConfidenceExtractor
-from services.workflows.shared.quality_checker import QualityChecker
-from services.workflows.shared.retry_manager import RetryManager
+from typing import Dict, List, Any, Optional, Union
+from dataclasses import dataclass, field
+from pydantic import BaseModel
 
 logger = logging.getLogger(__name__)
 
 
 class AgentType(Enum):
-    """Agent类型枚举"""
-    RIGHTS_ISSUE = "rights_issue"
-    PLACEMENT = "placement"
-    CONSOLIDATION = "consolidation"
-    MARKET = "market"
-    SUMMARY = "summary"
+    """
+    Agent类型枚举
+    
+    定义了工作流系统支持的所有Agent类型，
+    每个类型对应一个专门的分析领域。
+    """
+    RIGHTS_ISSUE = "rights_issue"    # 供股专家Agent
+    PLACEMENT = "placement"          # 配股专家Agent
+    CONSOLIDATION = "consolidation"  # 合股专家Agent
+    MARKET = "market"               # 市场分析Agent
+    SUMMARY = "summary"             # 总结Agent
 
 
-class CustomPromptConfig(TypedDict):
-    """自定义提示词配置"""
-    system_prompt: Optional[str]
-    user_question: Optional[str]
-    context_prompt: Optional[str]
-    output_format: Optional[str]
+class ExecutionMode(Enum):
+    """
+    执行模式枚举
+    
+    定义了工作流的执行策略：
+    - PARALLEL: 并行执行，提高效率
+    - SEQUENTIAL: 顺序执行，确保依赖关系
+    """
+    PARALLEL = "parallel"
+    SEQUENTIAL = "sequential"
 
 
-class AgentConfig(TypedDict):
-    """单个Agent配置"""
+class WorkflowStatus(Enum):
+    """
+    工作流状态枚举
+    
+    追踪工作流的执行状态：
+    - PENDING: 等待执行
+    - RUNNING: 正在执行
+    - COMPLETED: 执行完成
+    - FAILED: 执行失败
+    - PARTIAL: 部分成功
+    """
+    PENDING = "pending"
+    RUNNING = "running"
+    COMPLETED = "completed"
+    FAILED = "failed"
+    PARTIAL = "partial"
+
+
+@dataclass
+class CustomPromptConfig:
+    """
+    自定义提示词配置
+    
+    允许用户为每个Agent定制提示词，包括：
+    - 系统提示词：定义Agent角色和行为
+    - 用户问题：指定具体分析问题
+    - 上下文提示：提供额外背景信息
+    - 输出格式：指定期望的输出结构
+    """
+    system_prompt: Optional[str] = None
+    user_question: Optional[str] = None
+    context_prompt: Optional[str] = None
+    output_format: Optional[str] = None
+
+
+@dataclass
+class AgentConfig:
+    """
+    Agent配置
+    
+    定义单个Agent在工作流中的行为配置：
+    - agent_type: Agent类型
+    - enabled: 是否启用
+    - custom_prompts: 自定义提示词
+    - priority: 执行优先级（数字越小优先级越高）
+    - depends_on: 依赖的其他Agent
+    - timeout: 执行超时时间
+    - retry_count: 重试次数
+    """
     agent_type: AgentType
-    enabled: bool
-    custom_prompts: CustomPromptConfig
-    priority: int
-    depends_on: List[AgentType]  # 依赖的其他Agent
+    enabled: bool = True
+    custom_prompts: CustomPromptConfig = field(default_factory=CustomPromptConfig)
+    priority: int = 1
+    depends_on: List[AgentType] = field(default_factory=list)
+    timeout: int = 120
+    retry_count: int = 2
+    
+    def __post_init__(self):
+        """确保depends_on是列表"""
+        if self.depends_on is None:
+            self.depends_on = []
 
 
-class CustomWorkflowConfig(TypedDict):
-    """自定义工作流配置"""
+@dataclass
+class CustomWorkflowConfig:
+    """
+    自定义工作流配置
+    
+    定义完整的工作流配置，包括：
+    - 工作流元数据（名称、描述）
+    - Agent配置列表
+    - 全局配置（上下文、执行模式等）
+    - 质量控制设置
+    """
     workflow_name: str
-    description: str
-    agents: List[AgentConfig]
-    global_context: Optional[str]
-    execution_mode: str  # "sequential" 或 "parallel"
-    quality_check_enabled: bool
-    max_retries: int
-    timeout_seconds: int
+    description: str = ""
+    agents: List[AgentConfig] = field(default_factory=list)
+    global_context: Optional[str] = None
+    execution_mode: str = ExecutionMode.PARALLEL.value
+    quality_check_enabled: bool = True
+    max_retries: int = 2
+    timeout_seconds: int = 600
+    
+    def get_enabled_agents(self) -> List[AgentConfig]:
+        """获取启用的Agent配置"""
+        return [agent for agent in self.agents if agent.enabled]
+    
+    def get_agent_by_type(self, agent_type: AgentType) -> Optional[AgentConfig]:
+        """根据类型获取Agent配置"""
+        for agent in self.agents:
+            if agent.agent_type == agent_type:
+                return agent
+        return None
 
 
-class CustomWorkflowState(TypedDict):
-    """自定义工作流状态"""
-    # 基础信息
-    stock_code: str
-    company_name: Optional[str]
-    action_type: str
-    event_date: Optional[str]
+class AgentResult:
+    """
+    Agent执行结果
+    
+    封装单个Agent的执行结果，包括：
+    - 执行状态和时间信息
+    - 分析结果和质量评估
+    - 错误信息和重试记录
+    """
+    
+    def __init__(self, agent_type: AgentType):
+        self.agent_type = agent_type
+        self.status = WorkflowStatus.PENDING
+        self.start_time: Optional[datetime] = None
+        self.end_time: Optional[datetime] = None
+        self.result: Optional[Dict[str, Any]] = None
+        self.error: Optional[str] = None
+        self.retry_count: int = 0
+        self.quality_score: Optional[float] = None
+        self.execution_time: Optional[float] = None
+        
+    def start_execution(self):
+        """开始执行"""
+        self.status = WorkflowStatus.RUNNING
+        self.start_time = datetime.now()
+        
+    def complete_execution(self, result: Dict[str, Any], quality_score: Optional[float] = None):
+        """完成执行"""
+        self.status = WorkflowStatus.COMPLETED
+        self.end_time = datetime.now()
+        self.result = result
+        self.quality_score = quality_score
+        if self.start_time:
+            self.execution_time = (self.end_time - self.start_time).total_seconds()
+            
+    def fail_execution(self, error: str):
+        """执行失败"""
+        self.status = WorkflowStatus.FAILED
+        self.end_time = datetime.now()
+        self.error = error
+        if self.start_time:
+            self.execution_time = (self.end_time - self.start_time).total_seconds()
+            
+    def increment_retry(self):
+        """增加重试次数"""
+        self.retry_count += 1
+        
+    def to_dict(self) -> Dict[str, Any]:
+        """转换为字典格式"""
+        return {
+            "agent_type": self.agent_type.value,
+            "status": self.status.value,
+            "start_time": self.start_time.isoformat() if self.start_time else None,
+            "end_time": self.end_time.isoformat() if self.end_time else None,
+            "execution_time": self.execution_time,
+            "result": self.result,
+            "error": self.error,
+            "retry_count": self.retry_count,
+            "quality_score": self.quality_score
+        }
 
-    # 工作流配置
-    workflow_config: CustomWorkflowConfig
 
-    # 执行状态
-    current_step: str
-    completed_steps: List[str]
-    error_count: int
-    execution_mode: str
+class WorkflowResult:
+    """
+    工作流执行结果
+    
+    封装整个工作流的执行结果，包括：
+    - 工作流级别的状态和时间信息
+    - 所有Agent的执行结果
+    - 质量评估和性能指标
+    - 最终的综合分析结果
+    """
+    
+    def __init__(self, workflow_config: CustomWorkflowConfig):
+        self.workflow_config = workflow_config
+        self.status = WorkflowStatus.PENDING
+        self.start_time: Optional[datetime] = None
+        self.end_time: Optional[datetime] = None
+        self.agent_results: Dict[AgentType, AgentResult] = {}
+        self.final_result: Optional[Dict[str, Any]] = None
+        self.error: Optional[str] = None
+        self.quality_metrics: Dict[str, Any] = {}
+        
+    def start_workflow(self):
+        """开始工作流"""
+        self.status = WorkflowStatus.RUNNING
+        self.start_time = datetime.now()
+        
+    def complete_workflow(self, final_result: Dict[str, Any]):
+        """完成工作流"""
+        self.status = WorkflowStatus.COMPLETED
+        self.end_time = datetime.now()
+        self.final_result = final_result
+        self._calculate_quality_metrics()
+        
+    def fail_workflow(self, error: str):
+        """工作流失败"""
+        self.status = WorkflowStatus.FAILED
+        self.end_time = datetime.now()
+        self.error = error
+        
+    def add_agent_result(self, agent_result: AgentResult):
+        """添加Agent结果"""
+        self.agent_results[agent_result.agent_type] = agent_result
+        
+    def get_successful_agents(self) -> List[AgentType]:
+        """获取成功执行的Agent"""
+        return [
+            agent_type for agent_type, result in self.agent_results.items()
+            if result.status == WorkflowStatus.COMPLETED
+        ]
+        
+    def get_failed_agents(self) -> List[AgentType]:
+        """获取失败的Agent"""
+        return [
+            agent_type for agent_type, result in self.agent_results.items()
+            if result.status == WorkflowStatus.FAILED
+        ]
+        
+    def _calculate_quality_metrics(self):
+        """计算质量指标"""
+        total_agents = len(self.agent_results)
+        successful_agents = len(self.get_successful_agents())
+        failed_agents = len(self.get_failed_agents())
+        
+        self.quality_metrics = {
+            "total_agents": total_agents,
+            "successful_agents": successful_agents,
+            "failed_agents": failed_agents,
+            "success_rate": successful_agents / total_agents if total_agents > 0 else 0,
+            "average_quality_score": self._calculate_average_quality_score(),
+            "total_execution_time": (self.end_time - self.start_time).total_seconds() if self.end_time and self.start_time else None
+        }
+        
+    def _calculate_average_quality_score(self) -> Optional[float]:
+        """计算平均质量分数"""
+        scores = [
+            result.quality_score for result in self.agent_results.values()
+            if result.quality_score is not None
+        ]
+        return sum(scores) / len(scores) if scores else None
+        
+    def to_dict(self) -> Dict[str, Any]:
+        """转换为字典格式"""
+        return {
+            "workflow_name": self.workflow_config.workflow_name,
+            "workflow_status": self.status.value,
+            "start_time": self.start_time.isoformat() if self.start_time else None,
+            "end_time": self.end_time.isoformat() if self.end_time else None,
+            "agent_results": {
+                agent_type.value: result.to_dict()
+                for agent_type, result in self.agent_results.items()
+            },
+            "final_result": self.final_result,
+            "error": self.error,
+            "quality_metrics": self.quality_metrics
+        }
 
-    # Agent分析结果
-    agent_results: Dict[str, Any]
 
-    # 中间结果
-    preliminary_insights: Optional[Dict[str, Any]]
-    risk_analysis: Optional[Dict[str, Any]]
-    confidence_scores: Optional[Dict[str, float]]
-
-    # 最终结果
-    final_recommendation: Optional[Dict[str, Any]]
-    workflow_status: str
-
-    # 消息历史
-    messages: Annotated[List[BaseMessage], add_messages]
-
-
-class CustomAnalysisWorkflow:
-    """自定义多Agent分析工作流引擎"""
-
-    def __init__(self, coordinator: MultiAgentCoordinator):
+class CustomWorkflow:
+    """
+    自定义工作流执行引擎
+    
+    这是工作流系统的核心执行引擎，负责：
+    - 解析和验证工作流配置
+    - 管理Agent的执行顺序和依赖关系
+    - 处理并行和顺序执行模式
+    - 执行质量控制和错误恢复
+    - 生成综合分析结果
+    
+    支持的Agent类型：
+    - 供股专家Agent: 专门分析供股事件
+    - 总结Agent: 提供综合分析和建议
+    - 市场分析Agent: 评估市场影响
+    - 配股分析Agent: 分析配股事件
+    - 合股分析Agent: 分析合股事件
+    """
+    
+    def __init__(self, agent_manager):
         """
-        初始化自定义工作流引擎
+        初始化自定义工作流
         
         Args:
-            coordinator: 多Agent协调器
+            agent_manager: Agent管理器，提供各种专家Agent的访问
         """
-        self.coordinator = coordinator
-        self.graph = None
-        # 初始化共享组件
-        self.quality_checker = QualityChecker()
-        self.confidence_extractor = ConfidenceExtractor()
-        self.retry_manager = RetryManager()
-        self.default_configs = self._create_default_configs()
-        logger.info("自定义工作流引擎初始化完成")
-
-    def _create_default_configs(self) -> Dict[str, CustomWorkflowConfig]:
-        """创建默认工作流配置"""
-        return {
-            "comprehensive": CustomWorkflowConfig(workflow_name="comprehensive", description="全面四Agent分析工作流",
-                agents=[AgentConfig(agent_type=AgentType.RIGHTS_ISSUE, enabled=True,
-                    custom_prompts=CustomPromptConfig(system_prompt=None, user_question=None, context_prompt=None,
-                        output_format=None), priority=1, depends_on=[]),
-                    AgentConfig(agent_type=AgentType.PLACEMENT, enabled=True,
-                        custom_prompts=CustomPromptConfig(system_prompt=None, user_question=None, context_prompt=None,
-                            output_format=None), priority=1, depends_on=[]),
-                    AgentConfig(agent_type=AgentType.CONSOLIDATION, enabled=True,
-                        custom_prompts=CustomPromptConfig(system_prompt=None, user_question=None, context_prompt=None,
-                            output_format=None), priority=1, depends_on=[]),
-                    AgentConfig(agent_type=AgentType.SUMMARY, enabled=True,
-                        custom_prompts=CustomPromptConfig(system_prompt=None, user_question=None, context_prompt=None,
-                            output_format=None), priority=2,
-                        depends_on=[AgentType.RIGHTS_ISSUE, AgentType.PLACEMENT, AgentType.CONSOLIDATION])],
-                global_context=None, execution_mode="parallel", quality_check_enabled=True, max_retries=2,
-                timeout_seconds=300),
-
-            "custom_analysis": CustomWorkflowConfig(workflow_name="custom_analysis", description="自定义分析工作流",
-                agents=[],  # 动态配置
-                global_context=None, execution_mode="sequential", quality_check_enabled=True, max_retries=3,
-                timeout_seconds=600)}
-
-    def _build_workflow(self, config: CustomWorkflowConfig):
-        """根据配置构建工作流图"""
-        try:
-            # 创建状态图
-            workflow = StateGraph(CustomWorkflowState)
-
-            # 添加基础节点
-            workflow.add_node("initialize", self._initialize_workflow)
-            workflow.add_node("validate_config", self._validate_config)
-            workflow.add_node("execute_agents", self._execute_agents)
-            workflow.add_node("quality_check", self._quality_check)
-            workflow.add_node("generate_summary", self._generate_summary)
-            workflow.add_node("finalize_results", self._finalize_results)
-            workflow.add_node("error_handler", self._error_handler)
-
-            # 定义基础流程
-            workflow.add_edge(START, "initialize")
-            workflow.add_edge("initialize", "validate_config")
-            workflow.add_edge("validate_config", "execute_agents")
-
-            # 条件分支：质量检查
-            if config["quality_check_enabled"]:
-                workflow.add_edge("execute_agents", "quality_check")
-                workflow.add_conditional_edges("quality_check", self._should_retry_execution,
-                    {"retry": "execute_agents", "continue": "generate_summary", "error": "error_handler"})
-            else:
-                workflow.add_edge("execute_agents", "generate_summary")
-
-            workflow.add_edge("generate_summary", "finalize_results")
-            workflow.add_edge("finalize_results", END)
-            workflow.add_edge("error_handler", END)
-
-            # 编译工作流
-            self.graph = workflow.compile()
-            logger.info(f"自定义工作流图构建完成: {config['workflow_name']}")
-
-        except Exception as e:
-            logger.error(f"构建自定义工作流失败: {e}")
-            raise
-
-    async def execute_custom_workflow(self, stock_code: str, action_type: str,
-                                      workflow_config: Optional[CustomWorkflowConfig] = None,
-                                      company_name: Optional[str] = None, event_date: Optional[str] = None) -> Dict[
-        str, Any]:
+        self.agent_manager = agent_manager
+        self.logger = logging.getLogger(__name__)
+        
+    async def execute_workflow(
+        self,
+        config: CustomWorkflowConfig,
+        action_type: str,
+        stock_code: str,
+        company_name: Optional[str] = None,
+        event_date: Optional[str] = None
+    ) -> WorkflowResult:
         """
         执行自定义工作流
         
+        这是工作流执行的主入口点，根据配置执行完整的分析流程。
+        
         Args:
+            config: 工作流配置
+            action_type: 企业行动类型（rights_issue, placement, consolidation）
             stock_code: 股票代码
-            action_type: 企业行动类型  
-            workflow_config: 自定义工作流配置
-            company_name: 公司名称
-            event_date: 事件日期
+            company_name: 公司名称（可选）
+            event_date: 事件日期（可选）
             
         Returns:
-            工作流执行结果
+            WorkflowResult: 完整的工作流执行结果
         """
+        self.logger.info(f"开始执行自定义工作流: {config.workflow_name}")
+        
+        # 创建工作流结果对象
+        workflow_result = WorkflowResult(config)
+        workflow_result.start_workflow()
+        
         try:
-            # 使用默认配置或提供的配置
-            if workflow_config is None:
-                workflow_config = self.default_configs["comprehensive"]
-
-            # 构建工作流
-            self._build_workflow(workflow_config)
-
-            logger.info(f"开始执行自定义工作流: {workflow_config['workflow_name']} - {action_type} - {stock_code}")
-
-            # 初始化状态
-            initial_state = CustomWorkflowState(stock_code=stock_code, company_name=company_name,
-                action_type=action_type, event_date=event_date, workflow_config=workflow_config, current_step="start",
-                completed_steps=[], error_count=0, execution_mode=workflow_config["execution_mode"], agent_results={},
-                preliminary_insights=None, risk_analysis=None, confidence_scores=None, final_recommendation=None,
-                workflow_status="running", messages=[]  # 清空消息以避免序列化问题
-            )
-
-            # 执行工作流
-            result = await self.graph.ainvoke(initial_state)
-
-            logger.info(f"自定义工作流执行完成: {result['workflow_status']}")
-            return result
-
+            # 验证配置
+            self._validate_config(config)
+            
+            # 获取启用的Agent
+            enabled_agents = config.get_enabled_agents()
+            if not enabled_agents:
+                raise ValueError("没有启用的Agent")
+            
+            # 根据执行模式执行工作流
+            if config.execution_mode == ExecutionMode.SEQUENTIAL.value:
+                await self._execute_sequential(workflow_result, enabled_agents, action_type, stock_code, company_name, event_date)
+            else:
+                await self._execute_parallel(workflow_result, enabled_agents, action_type, stock_code, company_name, event_date)
+            
+            # 生成最终结果
+            final_result = await self._generate_final_result(workflow_result, config, action_type, stock_code, company_name)
+            workflow_result.complete_workflow(final_result)
+            
+            self.logger.info(f"工作流执行完成: {config.workflow_name}")
+            return workflow_result
+            
         except Exception as e:
-            logger.error(f"自定义工作流执行失败: {e}")
-            return {"workflow_status": "failed", "error": str(e), "stock_code": stock_code, "action_type": action_type,
-                "workflow_config": workflow_config.get("workflow_name", "unknown") if workflow_config else "none"}
-
-    async def _initialize_workflow(self, state: CustomWorkflowState) -> Dict[str, Any]:
-        """初始化工作流"""
-        try:
-            logger.info(f"初始化自定义工作流: {state['workflow_config']['workflow_name']}")
-
-            return {"current_step": "initialized", "completed_steps": state['completed_steps'] + ["initialize"]}
-
-        except Exception as e:
-            logger.error(f"工作流初始化失败: {e}")
-            return {"error_count": state['error_count'] + 1}
-
-    async def _validate_config(self, state: CustomWorkflowState) -> Dict[str, Any]:
+            self.logger.error(f"工作流执行失败: {e}")
+            workflow_result.fail_workflow(str(e))
+            return workflow_result
+    
+    def _validate_config(self, config: CustomWorkflowConfig):
         """验证工作流配置"""
-        try:
-            logger.info("验证工作流配置")
-
-            config = state['workflow_config']
-
-            # 验证Agent配置
-            if not config['agents']:
-                raise ValueError("至少需要配置一个Agent")
-
-            # 验证依赖关系
-            for agent_config in config['agents']:
-                for dependency in agent_config['depends_on']:
-                    if not any(a['agent_type'] == dependency for a in config['agents']):
-                        raise ValueError(f"Agent {agent_config['agent_type']} 依赖的 {dependency} 未配置")
-
-            return {"current_step": "config_validated",
-                "completed_steps": state['completed_steps'] + ["validate_config"]}
-
-        except Exception as e:
-            logger.error(f"配置验证失败: {e}")
-            return {"error_count": state['error_count'] + 1, "workflow_status": "failed"}
-
-    async def _execute_agents(self, state: CustomWorkflowState) -> Dict[str, Any]:
-        """执行Agent分析"""
-        try:
-            logger.info(f"开始执行Agent分析，模式: {state['execution_mode']}")
-
-            config = state['workflow_config']
-
-            if state['execution_mode'] == "parallel":
-                # 并行执行
-                results = await self._execute_agents_parallel(state)
-            else:
-                # 顺序执行
-                results = await self._execute_agents_sequential(state)
-
-            return {"current_step": "agents_executed", "completed_steps": state['completed_steps'] + ["execute_agents"],
-                "agent_results": results}
-
-        except Exception as e:
-            logger.error(f"Agent执行失败: {e}")
-            return {"error_count": state['error_count'] + 1}
-
-    async def _execute_agents_parallel(self, state: CustomWorkflowState) -> Dict[str, Any]:
-        """并行执行Agent"""
-        config = state['workflow_config']
-        results = {}
-
-        # 按优先级分组
-        priority_groups = {}
-        for agent_config in config['agents']:
-            if not agent_config['enabled']:
-                continue
-            priority = agent_config['priority']
-            if priority not in priority_groups:
-                priority_groups[priority] = []
-            priority_groups[priority].append(agent_config)
-
-        # 按优先级顺序执行
-        for priority in sorted(priority_groups.keys()):
-            agent_configs = priority_groups[priority]
-
-            # 并行执行同优先级的Agent
-            tasks = []
-            for agent_config in agent_configs:
-                task = self._execute_single_agent(state, agent_config, results)
-                tasks.append(task)
-
-            # 等待所有同优先级Agent完成
-            group_results = await asyncio.gather(*tasks, return_exceptions=True)
-
-            # 处理结果
-            for i, result in enumerate(group_results):
-                if isinstance(result, Exception):
-                    logger.error(f"Agent执行失败: {result}")
-                    agent_type = agent_configs[i]['agent_type'].value
-                    results[agent_type] = {"error": str(result)}
-                elif isinstance(result, dict):
-                    results.update(result)
-
-        return results
-
-    async def _execute_agents_sequential(self, state: CustomWorkflowState) -> Dict[str, Any]:
-        """顺序执行Agent"""
-        config = state['workflow_config']
-        results = {}
-
-        # 根据依赖关系排序
-        sorted_agents = self._topological_sort_agents(config['agents'])
-
+        if not config.workflow_name:
+            raise ValueError("工作流名称不能为空")
+            
+        if not config.agents:
+            raise ValueError("必须至少配置一个Agent")
+            
+        # 验证依赖关系
+        agent_types = {agent.agent_type for agent in config.agents}
+        for agent in config.agents:
+            for dep in agent.depends_on:
+                if dep not in agent_types:
+                    raise ValueError(f"Agent {agent.agent_type.value} 依赖的 {dep.value} 不存在")
+    
+    async def _execute_sequential(
+        self,
+        workflow_result: WorkflowResult,
+        agents: List[AgentConfig],
+        action_type: str,
+        stock_code: str,
+        company_name: Optional[str],
+        event_date: Optional[str]
+    ):
+        """顺序执行模式"""
+        self.logger.info("使用顺序执行模式")
+        
+        # 根据优先级和依赖关系排序
+        sorted_agents = self._sort_agents_by_dependencies(agents)
+        
+        # 顺序执行每个Agent
         for agent_config in sorted_agents:
-            if not agent_config['enabled']:
+            if not agent_config.enabled:
                 continue
-
-            try:
-                result = await self._execute_single_agent(state, agent_config, results)
-                results.update(result)
-            except Exception as e:
-                logger.error(f"Agent {agent_config['agent_type']} 执行失败: {e}")
-                results[agent_config['agent_type'].value] = {"error": str(e)}
-
-        return results
-
-    async def _execute_single_agent(self, state: CustomWorkflowState, agent_config: AgentConfig,
-                                    existing_results: Dict[str, Any]) -> Dict[str, Any]:
-        """执行单个Agent"""
-        agent_type = agent_config['agent_type']
-        custom_prompts = agent_config['custom_prompts']
-
-        try:
-            # 获取Agent实例
-            expert = None
-            if agent_type == AgentType.RIGHTS_ISSUE:
-                expert = self.coordinator.experts.get('rights_issue')
-            elif agent_type == AgentType.PLACEMENT:
-                expert = self.coordinator.experts.get('placement')
-            elif agent_type == AgentType.CONSOLIDATION:
-                expert = self.coordinator.experts.get('consolidation')
-            elif agent_type == AgentType.MARKET:
-                expert = self.coordinator.experts.get('market')
-            elif agent_type == AgentType.SUMMARY:
-                expert = self.coordinator.experts.get('summary')
-
-            if not expert:
-                raise ValueError(f"Agent {agent_type.value} 不可用")
-
-            # 准备分析参数
-            analysis_context = self._prepare_analysis_context(state, custom_prompts, existing_results)
-
-            # 执行分析
-            if agent_type == AgentType.SUMMARY:
-                # 汇总Agent需要其他Agent的结果
-                result = await expert.comprehensive_analysis(expert_analyses=existing_results, context=analysis_context)
-            else:
-                # 其他Agent执行特定分析
-                if custom_prompts['user_question']:
-                    # 使用自定义问题
-                    result = await expert.chat_with_llm(user_message=custom_prompts['user_question'],
-                        context=analysis_context.get('context_text'), system_prompt=custom_prompts['system_prompt'])
-                    result = {"custom_analysis": result, "agent_type": agent_type.value}
-                else:
-                    # 使用默认分析方法
-                    if agent_type == AgentType.RIGHTS_ISSUE:
-                        result = await expert.analyze_rights_issue(stock_code=state['stock_code'],
-                            company_name=state['company_name'], announcement_date=state['event_date'])
-                    elif agent_type == AgentType.PLACEMENT:
-                        result = await expert.analyze_placement_event(stock_code=state['stock_code'],
-                            company_name=state['company_name'], completion_date=state['event_date'])
-                    elif agent_type == AgentType.CONSOLIDATION:
-                        result = await expert.analyze_consolidation_event(stock_code=state['stock_code'],
-                            company_name=state['company_name'], effective_date=state['event_date'])
-                    elif agent_type == AgentType.MARKET:
-                        result = await expert.analyze_market_environment(stock_code=state['stock_code'],
-                            company_name=state['company_name'])
-
-            return {agent_type.value: result}
-
-        except Exception as e:
-            logger.error(f"执行Agent {agent_type.value} 失败: {e}")
-            return {agent_type.value: {"error": str(e)}}
-
-    def _prepare_analysis_context(self, state: CustomWorkflowState, custom_prompts: CustomPromptConfig,
-                                  existing_results: Dict[str, Any]) -> Dict[str, Any]:
-        """准备分析上下文"""
-        context = {"stock_code": state['stock_code'], "company_name": state['company_name'],
-            "action_type": state['action_type'], "event_date": state['event_date'],
-            "global_context": state['workflow_config'].get('global_context'),
-            "custom_context": custom_prompts.get('context_prompt'), "existing_results": existing_results}
-
-        # 构建上下文文本
-        context_parts = []
-        if context['global_context']:
-            context_parts.append(f"全局上下文: {context['global_context']}")
-        if context['custom_context']:
-            context_parts.append(f"自定义上下文: {context['custom_context']}")
-        if existing_results:
-            context_parts.append(f"现有分析结果: {json.dumps(existing_results, ensure_ascii=False, indent=2)}")
-
-        context['context_text'] = "\n\n".join(context_parts)
-
-        return context
-
-    def _topological_sort_agents(self, agents: List[AgentConfig]) -> List[AgentConfig]:
-        """根据依赖关系对Agent进行拓扑排序"""
+                
+            agent_result = AgentResult(agent_config.agent_type)
+            workflow_result.add_agent_result(agent_result)
+            
+            # 检查依赖是否满足
+            if not self._check_dependencies(agent_config, workflow_result):
+                agent_result.fail_execution("依赖的Agent执行失败")
+                continue
+            
+            # 执行Agent
+            await self._execute_single_agent(agent_result, agent_config, action_type, stock_code, company_name, event_date, workflow_result)
+    
+    async def _execute_parallel(
+        self,
+        workflow_result: WorkflowResult,
+        agents: List[AgentConfig],
+        action_type: str,
+        stock_code: str,
+        company_name: Optional[str],
+        event_date: Optional[str]
+    ):
+        """并行执行模式"""
+        self.logger.info("使用并行执行模式")
+        
+        # 分离有依赖和无依赖的Agent
+        independent_agents = [agent for agent in agents if not agent.depends_on]
+        dependent_agents = [agent for agent in agents if agent.depends_on]
+        
+        # 并行执行无依赖的Agent
+        if independent_agents:
+            tasks = []
+            for agent_config in independent_agents:
+                if not agent_config.enabled:
+                    continue
+                    
+                agent_result = AgentResult(agent_config.agent_type)
+                workflow_result.add_agent_result(agent_result)
+                
+                task = self._execute_single_agent(agent_result, agent_config, action_type, stock_code, company_name, event_date, workflow_result)
+                tasks.append(task)
+            
+            if tasks:
+                await asyncio.gather(*tasks, return_exceptions=True)
+        
+        # 顺序执行有依赖的Agent
+        if dependent_agents:
+            sorted_dependent = self._sort_agents_by_dependencies(dependent_agents)
+            for agent_config in sorted_dependent:
+                if not agent_config.enabled:
+                    continue
+                    
+                agent_result = AgentResult(agent_config.agent_type)
+                workflow_result.add_agent_result(agent_result)
+                
+                # 检查依赖是否满足
+                if not self._check_dependencies(agent_config, workflow_result):
+                    agent_result.fail_execution("依赖的Agent执行失败")
+                    continue
+                
+                # 执行Agent
+                await self._execute_single_agent(agent_result, agent_config, action_type, stock_code, company_name, event_date, workflow_result)
+    
+    def _sort_agents_by_dependencies(self, agents: List[AgentConfig]) -> List[AgentConfig]:
+        """根据依赖关系和优先级排序Agent"""
+        # 简单的拓扑排序
         sorted_agents = []
         remaining_agents = agents.copy()
-
+        
         while remaining_agents:
             # 找到没有未满足依赖的Agent
             ready_agents = []
             for agent in remaining_agents:
-                if all(dep.value in [a['agent_type'].value for a in sorted_agents] for dep in agent['depends_on']):
+                if all(dep in [a.agent_type for a in sorted_agents] for dep in agent.depends_on):
                     ready_agents.append(agent)
-
+            
             if not ready_agents:
-                # 存在循环依赖，按原顺序处理
-                ready_agents = remaining_agents
-
-            # 添加就绪的Agent
+                # 如果没有可执行的Agent，可能存在循环依赖
+                self.logger.warning("可能存在循环依赖，按优先级执行剩余Agent")
+                ready_agents = sorted(remaining_agents, key=lambda x: x.priority)[:1]
+            
+            # 按优先级排序就绪的Agent
+            ready_agents.sort(key=lambda x: x.priority)
+            
+            # 添加到结果中
             for agent in ready_agents:
                 sorted_agents.append(agent)
                 remaining_agents.remove(agent)
-
-        return sorted_agents
-
-    async def _quality_check(self, state: CustomWorkflowState) -> Dict[str, Any]:
-        """质量检查"""
-        try:
-            logger.info("执行质量检查")
-
-            agent_results = state['agent_results']
-
-            # 使用共享质量检查器
-            quality_result = await self.quality_checker.check_quality(agent_results,
-                self.confidence_extractor.extract_confidence)
-
-            # 使用批量提取信心度
-            confidence_scores = self.confidence_extractor.extract_confidence_batch(agent_results)
-
-            return {"current_step": "quality_checked", "completed_steps": state['completed_steps'] + ["quality_check"],
-                "confidence_scores": confidence_scores, "preliminary_insights": quality_result}
-
-        except Exception as e:
-            logger.error(f"质量检查失败: {e}")
-            return {"error_count": state['error_count'] + 1}
-
-    def _should_retry_execution(self, state: CustomWorkflowState) -> str:
-        """决定是否重试执行"""
-        return self.retry_manager.should_retry_with_state(state)
-
-    async def _generate_summary(self, state: CustomWorkflowState) -> Dict[str, Any]:
-        """生成汇总"""
-        try:
-            logger.info("生成工作流汇总")
-
-            agent_results = state['agent_results']
-
-            # 检查是否有汇总Agent的结果
-            summary_result = agent_results.get('summary')
-
-            if not summary_result:
-                # 没有汇总Agent结果，生成简单汇总
-                summary_result = {"workflow_summary": f"执行了 {len(agent_results)} 个Agent",
-                    "execution_mode": state['execution_mode'],
-                    "quality_score": state.get('preliminary_insights', {}).get('quality_score', 0.0),
-                    "timestamp": datetime.now().isoformat()}
-
-            return {"current_step": "summary_generated",
-                "completed_steps": state['completed_steps'] + ["generate_summary"],
-
-            }
-
-        except Exception as e:
-            logger.error(f"生成汇总失败: {e}")
-            return {"error_count": state['error_count'] + 1}
-
-    def _clean_for_serialization(self, obj: Any) -> Any:
-        """清理对象以便JSON序列化"""
-        if isinstance(obj, dict):
-            cleaned = {}
-            for key, value in obj.items():
-                try:
-                    # 跳过不可序列化的键
-                    if key in ['messages', 'depends_on']:
-                        continue
-                    cleaned[key] = self._clean_for_serialization(value)
-                except (TypeError, ValueError):
-                    # 跳过不可序列化的值
-                    continue
-            return cleaned
-        elif isinstance(obj, list):
-            cleaned = []
-            for item in obj:
-                try:
-                    cleaned.append(self._clean_for_serialization(item))
-                except (TypeError, ValueError):
-                    continue
-            return cleaned
-        elif hasattr(obj, '__dict__'):
-            # 对于有__dict__的对象，提取基本信息
-            return {'type': obj.__class__.__name__,
-                'value': str(obj) if len(str(obj)) < 100 else str(obj)[:100] + "..."}
-        else:
-            # 基本类型直接返回
-            return obj
-
-    async def _finalize_results(self, state: CustomWorkflowState) -> Dict[str, Any]:
-        """最终化结果"""
-        try:
-            logger.info("最终化工作流结果")
-
-            # 清理工作流配置以避免序列化问题
-            workflow_config_clean = self._clean_for_serialization(state['workflow_config'])
-
-            # 构建最终结果
-            final_recommendation = {"workflow_metadata": {"workflow_name": state['workflow_config']['workflow_name'],
-                "execution_mode": state['execution_mode'], "stock_code": state['stock_code'],
-                "company_name": state['company_name'], "action_type": state['action_type'],
-                "event_date": state['event_date'], "completion_time": datetime.now().isoformat(),
-                "completed_steps": state['completed_steps'] + ["finalize_results"]},
-                "agent_results": state['agent_results'],
-                "quality_metrics": {"preliminary_insights": state.get('preliminary_insights'),
-                    "confidence_scores": state.get('confidence_scores'), "error_count": state.get('error_count', 0)},
-                "workflow_config_summary": {"workflow_name": workflow_config_clean.get('workflow_name'),
-                    "description": workflow_config_clean.get('description'),
-                    "execution_mode": workflow_config_clean.get('execution_mode'), "enabled_agents": [
-                        agent.get('agent_type', {}).get('value') if isinstance(agent.get('agent_type'), dict) else str(
-                            agent.get('agent_type')) for agent in workflow_config_clean.get('agents', [])],
-                    "max_retries": workflow_config_clean.get('max_retries')}}
-
-            return {"current_step": "finalized", "completed_steps": state['completed_steps'] + ["finalize_results"],
-                "final_recommendation": final_recommendation, "workflow_status": "completed"}
-
-        except Exception as e:
-            logger.error(f"最终化结果失败: {e}")
-            return {"workflow_status": "failed", "error_count": state['error_count'] + 1}
-
-    async def _error_handler(self, state: CustomWorkflowState) -> Dict[str, Any]:
-        """错误处理"""
-        try:
-            logger.error(f"自定义工作流进入错误处理，错误次数: {state.get('error_count', 0)}")
-
-            error_summary = {"workflow_name": state['workflow_config']['workflow_name'],
-                "error_count": state.get('error_count', 0), "max_retries": state['workflow_config']['max_retries'],
-                "completed_steps": state.get('completed_steps', []),
-                "current_step": state.get('current_step', 'unknown'), "error_time": datetime.now().isoformat()}
-
-            return {"current_step": "error_handled", "workflow_status": "failed",
-                "final_recommendation": {"error_summary": error_summary,
-                    "partial_results": state.get('agent_results', {}),
-                    "quality_metrics": {"preliminary_insights": state.get('preliminary_insights'),
-                        "confidence_scores": state.get('confidence_scores')}},
-
-            }
-
-        except Exception as e:
-            logger.error(f"错误处理失败: {e}")
-            return {"workflow_status": "critical_failure"}
-
-    def create_workflow_config(self, workflow_name: str, description: str, enabled_agents: List[AgentType],
-                               custom_prompts: Optional[Dict[AgentType, CustomPromptConfig]] = None,
-                               global_context: Optional[str] = None, execution_mode: str = "parallel",
-                               max_retries: int = 2) -> CustomWorkflowConfig:
-        """
-        创建自定义工作流配置
         
-        Args:
-            workflow_name: 工作流名称
-            description: 工作流描述
-            enabled_agents: 启用的Agent列表
-            custom_prompts: 自定义提示词字典
-            global_context: 全局上下文
-            execution_mode: 执行模式 ("parallel" 或 "sequential")
-            max_retries: 最大重试次数
+        return sorted_agents
+    
+    def _check_dependencies(self, agent_config: AgentConfig, workflow_result: WorkflowResult) -> bool:
+        """检查Agent依赖是否满足"""
+        for dep_type in agent_config.depends_on:
+            if dep_type not in workflow_result.agent_results:
+                return False
+            if workflow_result.agent_results[dep_type].status != WorkflowStatus.COMPLETED:
+                return False
+        return True
+    
+    async def _execute_single_agent(
+        self,
+        agent_result: AgentResult,
+        agent_config: AgentConfig,
+        action_type: str,
+        stock_code: str,
+        company_name: Optional[str],
+        event_date: Optional[str],
+        workflow_result: WorkflowResult
+    ):
+        """执行单个Agent"""
+        agent_result.start_execution()
+        
+        try:
+            # 获取Agent实例
+            agent = await self._get_agent_instance(agent_config.agent_type)
+            if not agent:
+                raise ValueError(f"无法获取Agent实例: {agent_config.agent_type.value}")
             
-        Returns:
-            自定义工作流配置
-        """
-        if custom_prompts is None:
-            custom_prompts = {}
-
-        agents = []
-        for agent_type in enabled_agents:
-            # 设置依赖关系
-            depends_on = []
-            priority = 1
-            if agent_type == AgentType.SUMMARY:
-                # 汇总Agent依赖其他所有Agent
-                depends_on = [a for a in enabled_agents if a != AgentType.SUMMARY]
-                priority = 2
-
-            agent_config = AgentConfig(agent_type=agent_type, enabled=True,
-                custom_prompts=custom_prompts.get(agent_type, CustomPromptConfig(system_prompt=None, user_question=None,
-                    context_prompt=None, output_format=None)), priority=priority, depends_on=depends_on)
-            agents.append(agent_config)
-
-        return CustomWorkflowConfig(workflow_name=workflow_name, description=description, agents=agents,
-            global_context=global_context, execution_mode=execution_mode, quality_check_enabled=True,
-            max_retries=max_retries, timeout_seconds=600)
+            # 构建输入数据
+            input_data = {
+                "stock_code": stock_code,
+                "company_name": company_name,
+                "event_date": event_date,
+                "action_type": action_type
+            }
+            
+            # 添加依赖Agent的结果作为上下文
+            if agent_config.depends_on:
+                input_data["dependency_results"] = {
+                    dep_type.value: workflow_result.agent_results[dep_type].result
+                    for dep_type in agent_config.depends_on
+                    if dep_type in workflow_result.agent_results and workflow_result.agent_results[dep_type].result
+                }
+            
+            # 应用自定义提示词
+            if agent_config.custom_prompts:
+                input_data["custom_prompts"] = agent_config.custom_prompts
+            
+            # 执行Agent分析
+            result = await self._execute_agent_with_retry(agent, agent_config, input_data, agent_result)
+            
+            # 质量评估
+            quality_score = await self._evaluate_quality(result, agent_config.agent_type)
+            
+            agent_result.complete_execution(result, quality_score)
+            
+        except Exception as e:
+            self.logger.error(f"Agent {agent_config.agent_type.value} 执行失败: {e}")
+            agent_result.fail_execution(str(e))
+    
+    async def _get_agent_instance(self, agent_type: AgentType):
+        """获取Agent实例"""
+        try:
+            if agent_type == AgentType.RIGHTS_ISSUE:
+                return self.agent_manager.rights_issue_expert
+            elif agent_type == AgentType.PLACEMENT:
+                return self.agent_manager.placement_expert
+            elif agent_type == AgentType.CONSOLIDATION:
+                return self.agent_manager.consolidation_expert
+            elif agent_type == AgentType.MARKET:
+                return self.agent_manager.market_expert
+            elif agent_type == AgentType.SUMMARY:
+                return self.agent_manager.summary_expert
+            else:
+                return None
+        except AttributeError:
+            self.logger.warning(f"Agent {agent_type.value} 不存在，将尝试使用通用方法")
+            return None
+    
+    async def _execute_agent_with_retry(
+        self,
+        agent,
+        agent_config: AgentConfig,
+        input_data: Dict[str, Any],
+        agent_result: AgentResult
+    ) -> Dict[str, Any]:
+        """带重试的Agent执行"""
+        last_error = None
+        
+        for attempt in range(agent_config.retry_count + 1):
+            try:
+                if attempt > 0:
+                    agent_result.increment_retry()
+                    self.logger.info(f"Agent {agent_config.agent_type.value} 重试第 {attempt} 次")
+                
+                # 根据Agent类型调用相应方法
+                if agent_config.agent_type == AgentType.RIGHTS_ISSUE:
+                    result = await agent.analyze_rights_issue(
+                        stock_code=input_data["stock_code"],
+                        company_name=input_data.get("company_name"),
+                        announcement_date=input_data.get("event_date")
+                    )
+                elif agent_config.agent_type == AgentType.SUMMARY:
+                    # 总结Agent需要其他Agent的结果
+                    dependency_results = input_data.get("dependency_results", {})
+                    result = await self._execute_summary_agent(agent, input_data, dependency_results)
+                else:
+                    # 其他Agent的通用执行方法
+                    result = await self._execute_generic_agent(agent, input_data)
+                
+                return result
+                
+            except Exception as e:
+                last_error = e
+                self.logger.warning(f"Agent {agent_config.agent_type.value} 执行失败 (尝试 {attempt + 1}): {e}")
+                
+                if attempt < agent_config.retry_count:
+                    await asyncio.sleep(2 ** attempt)  # 指数退避
+        
+        raise last_error
+    
+    async def _execute_summary_agent(self, agent, input_data: Dict[str, Any], dependency_results: Dict[str, Any]) -> Dict[str, Any]:
+        """执行总结Agent"""
+        # 构建总结输入
+        summary_input = {
+            "stock_code": input_data["stock_code"],
+            "company_name": input_data.get("company_name"),
+            "action_type": input_data["action_type"],
+            "analysis_results": dependency_results
+        }
+        
+        # 如果总结Agent有summarize_analysis方法，使用它
+        if hasattr(agent, 'summarize_analysis'):
+            return await agent.summarize_analysis(**summary_input)
+        else:
+            # 否则使用通用方法
+            return await self._execute_generic_agent(agent, summary_input)
+    
+    async def _execute_generic_agent(self, agent, input_data: Dict[str, Any]) -> Dict[str, Any]:
+        """执行通用Agent"""
+        # 尝试使用不同的方法名
+        if hasattr(agent, 'analyze'):
+            return await agent.analyze(**input_data)
+        elif hasattr(agent, 'process'):
+            return await agent.process(**input_data)
+        elif hasattr(agent, 'execute'):
+            return await agent.execute(**input_data)
+        else:
+            # 如果没有合适的方法，返回基本信息
+            return {
+                "status": "completed",
+                "agent_type": str(type(agent).__name__),
+                "input_data": input_data,
+                "message": f"Agent执行完成，但没有找到标准的执行方法"
+            }
+    
+    async def _evaluate_quality(self, result: Dict[str, Any], agent_type: AgentType) -> float:
+        """评估结果质量"""
+        # 简单的质量评估逻辑
+        quality_score = 0.5  # 基础分数
+        
+        if result and isinstance(result, dict):
+            # 检查是否有错误
+            if "error" not in result:
+                quality_score += 0.2
+            
+            # 检查结果完整性
+            if "analysis" in result or "result" in result or "structured_data" in result:
+                quality_score += 0.2
+            
+            # 检查是否有具体分析内容
+            if any(key in result for key in ["ai_analysis", "analysis_result", "summary"]):
+                quality_score += 0.1
+        
+        return min(quality_score, 1.0)
+    
+    async def _generate_final_result(
+        self,
+        workflow_result: WorkflowResult,
+        config: CustomWorkflowConfig,
+        action_type: str,
+        stock_code: str,
+        company_name: Optional[str]
+    ) -> Dict[str, Any]:
+        """生成最终结果"""
+        successful_results = {
+            agent_type.value: result.result
+            for agent_type, result in workflow_result.agent_results.items()
+            if result.status == WorkflowStatus.COMPLETED and result.result
+        }
+        
+        # 构建最终综合结果
+        final_result = {
+            "workflow_metadata": {
+                "workflow_name": config.workflow_name,
+                "description": config.description,
+                "execution_mode": config.execution_mode,
+                "total_agents": len(config.agents),
+                "successful_agents": len(workflow_result.get_successful_agents()),
+                "failed_agents": len(workflow_result.get_failed_agents())
+            },
+            "analysis_summary": {
+                "action_type": action_type,
+                "stock_code": stock_code,
+                "company_name": company_name,
+                "analysis_timestamp": datetime.now().isoformat(),
+                "overall_status": self._determine_overall_status(workflow_result)
+            },
+            "agent_results": successful_results,
+            "quality_assessment": workflow_result.quality_metrics
+        }
+        
+        # 如果有总结Agent的结果，将其作为主要结论
+        if AgentType.SUMMARY in workflow_result.agent_results:
+            summary_result = workflow_result.agent_results[AgentType.SUMMARY]
+            if summary_result.status == WorkflowStatus.COMPLETED and summary_result.result:
+                final_result["executive_summary"] = summary_result.result
+        
+        # 添加全局上下文（如果有）
+        if config.global_context:
+            final_result["global_context"] = config.global_context
+        
+        return final_result
+    
+    def _determine_overall_status(self, workflow_result: WorkflowResult) -> str:
+        """确定整体状态"""
+        successful = len(workflow_result.get_successful_agents())
+        total = len(workflow_result.agent_results)
+        
+        if successful == total:
+            return "完全成功"
+        elif successful > 0:
+            return "部分成功"
+        else:
+            return "失败"

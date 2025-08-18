@@ -135,7 +135,7 @@ class VectorSearchTool:
             query_vector = query_response.embeddings[0]
 
             # 构建搜索参数
-            search_params = {"metric_type": "COSINE", "params": {"ef": 64}  # HNSW搜索参数
+            search_params = {"metric_type": "COSINE", "params": {"ef": 128}  # HNSW搜索参数 - 优化大规模数据检索
             }
 
             # 构建过滤表达式

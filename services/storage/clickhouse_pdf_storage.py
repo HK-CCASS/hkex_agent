@@ -29,7 +29,7 @@ class ClickHousePDFStorage:
         try:
             # 构建插入SQL
             insert_sql = """
-            INSERT INTO pdf_documents (
+            INSERT INTO hkex_analysis.pdf_documents (
                 doc_id, file_path, file_name, file_size, file_hash,
                 stock_code, company_name, document_type, document_category, 
                 document_title, publish_date, page_count, processing_status,
@@ -86,7 +86,7 @@ class ClickHousePDFStorage:
         try:
             # 构建批量插入SQL
             insert_sql = """
-            INSERT INTO pdf_chunks (
+            INSERT INTO hkex_analysis.pdf_chunks (
                 chunk_id, doc_id, chunk_index, page_number, text, text_length, 
                 text_hash, bbox, chunk_type, vector_status, created_at, updated_at
             ) VALUES
@@ -162,7 +162,7 @@ class ClickHousePDFStorage:
         """更新文档的chunks数量统计"""
         try:
             update_sql = """
-            ALTER TABLE pdf_documents 
+            ALTER TABLE hkex_analysis.pdf_documents 
             UPDATE chunks_count = %(chunks_count)s, 
                    processing_status = 'processing',
                    updated_at = %(updated_at)s
@@ -185,7 +185,7 @@ class ClickHousePDFStorage:
         try:
             # 更新chunk状态 - 使用ClickHouse的ALTER TABLE UPDATE语法
             update_chunk_sql = """
-            ALTER TABLE pdf_chunks 
+            ALTER TABLE hkex_analysis.pdf_chunks 
             UPDATE vector_status = %(status_value)s,
                    vector_id = %(vector_id)s,
                    updated_at = %(updated_at)s
@@ -216,7 +216,7 @@ class ClickHousePDFStorage:
     async def _get_doc_id_by_chunk(self, chunk_id: str) -> Optional[str]:
         """通过chunk_id获取doc_id"""
         try:
-            query_sql = "SELECT doc_id FROM pdf_chunks WHERE chunk_id = %(chunk_id)s LIMIT 1"
+            query_sql = "SELECT doc_id FROM hkex_analysis.pdf_chunks WHERE chunk_id = %(chunk_id)s LIMIT 1"
             result = await self.ch_tool.execute_query(query_sql, {'chunk_id': chunk_id})
             
             if result.success and result.data:
@@ -233,7 +233,7 @@ class ClickHousePDFStorage:
             # 计算已完成向量化的chunk数量
             count_sql = """
             SELECT count() as vectors_count 
-            FROM pdf_chunks 
+            FROM hkex_analysis.pdf_chunks 
             WHERE doc_id = %(doc_id)s AND vector_status = 3
             """
             
@@ -245,7 +245,7 @@ class ClickHousePDFStorage:
                 # 获取总chunks数量判断是否完成
                 total_sql = """
                 SELECT chunks_count 
-                FROM pdf_documents 
+                FROM hkex_analysis.pdf_documents 
                 WHERE doc_id = %(doc_id)s
                 """
                 
@@ -257,7 +257,7 @@ class ClickHousePDFStorage:
                     
                     # 更新文档状态 - 使用ClickHouse的ALTER TABLE UPDATE语法
                     update_sql = """
-                    ALTER TABLE pdf_documents 
+                    ALTER TABLE hkex_analysis.pdf_documents 
                     UPDATE vectors_count = %(vectors_count)s,
                            processing_status = %(status_value)s,
                            processed_at = %(processed_at)s,
@@ -335,7 +335,7 @@ class ClickHousePDFStorage:
                 doc_id, stock_code, company_name, document_type, 
                 document_category, document_title, publish_date,
                 chunks_count, vectors_count, processed_at
-            FROM pdf_documents 
+            FROM hkex_analysis.pdf_documents 
             WHERE {' AND '.join(conditions)}
             ORDER BY publish_date DESC, processed_at DESC
             LIMIT %(limit)s
@@ -396,7 +396,7 @@ class ClickHousePDFStorage:
             SELECT 
                 chunk_id, doc_id, chunk_index, text, chunk_type, 
                 vector_id, text_length, page_number
-            FROM pdf_chunks 
+            FROM hkex_analysis.pdf_chunks 
             WHERE {' AND '.join(conditions)}
             ORDER BY doc_id, chunk_index
             """
@@ -428,7 +428,7 @@ class ClickHousePDFStorage:
                 countIf(processing_status = 'failed') as failed_documents,
                 sum(chunks_count) as total_chunks,
                 sum(vectors_count) as total_vectors
-            FROM pdf_documents
+            FROM hkex_analysis.pdf_documents
             """
             
             doc_result = await self.ch_tool.execute_query(doc_stats_sql)
@@ -441,7 +441,7 @@ class ClickHousePDFStorage:
                 stock_code, 
                 count() as document_count,
                 sum(chunks_count) as chunk_count
-            FROM pdf_documents 
+            FROM hkex_analysis.pdf_documents 
             WHERE processing_status = 'completed'
             GROUP BY stock_code 
             ORDER BY document_count DESC
@@ -457,7 +457,7 @@ class ClickHousePDFStorage:
             SELECT 
                 document_type, 
                 count() as document_count
-            FROM pdf_documents 
+            FROM hkex_analysis.pdf_documents 
             WHERE processing_status = 'completed'
             GROUP BY document_type 
             ORDER BY document_count DESC

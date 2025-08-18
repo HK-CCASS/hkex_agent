@@ -445,7 +445,7 @@ class ClickHouseLoader:
                 
                 # 构建完整的INSERT语句
                 insert_query = f"""
-                INSERT INTO rights_issue (
+                INSERT INTO hkex_analysis.rights_issue (
                     stock_code, company_name, announcement_date,
                     rights_price, rights_price_premium_text, rights_price_premium,
                     rights_ratio, current_price, current_price_premium_text, current_price_premium,
@@ -516,7 +516,7 @@ class ClickHouseLoader:
                 
                 # 构建完整的INSERT语句
                 insert_query = f"""
-                INSERT INTO placement (
+                INSERT INTO hkex_analysis.placement (
                     stock_code, company_name, announcement_date,
                     placement_price, placement_price_premium_text, placement_price_premium,
                     new_shares_ratio, current_price, current_price_premium_text, current_price_premium,
@@ -578,7 +578,7 @@ class ClickHouseLoader:
                 
                 # 构建完整的INSERT语句
                 insert_query = f"""
-                INSERT INTO consolidation (
+                INSERT INTO hkex_analysis.consolidation (
                     stock_code, company_name, announcement_date,
                     temporary_counter, consolidation_ratio, effective_date,
                     other_corporate_actions, status
@@ -622,7 +622,7 @@ class ClickHouseLoader:
             print(f"供股表包含 {count} 条记录")
         """
         try:
-            result = await self.execute_query(f"SELECT count() FROM {table_name}")
+            result = await self.execute_query(f"SELECT count() FROM hkex_analysis.{table_name}")
             return int(result)
         except Exception as e:
             logger.error(f"获取表 {table_name} 记录数失败: {e}")
@@ -631,7 +631,7 @@ class ClickHouseLoader:
     async def clear_table(self, table_name: str) -> bool:
         """清空表数据"""
         try:
-            await self.execute_query(f"TRUNCATE TABLE {table_name}")
+            await self.execute_query(f"TRUNCATE TABLE hkex_analysis.{table_name}")
             logger.info(f"✅ 已清空表 {table_name}")
             return True
         except Exception as e:

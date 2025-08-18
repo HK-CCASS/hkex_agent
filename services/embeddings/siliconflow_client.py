@@ -26,6 +26,14 @@ class EmbeddingResponse:
     total_tokens: int
 
 
+@dataclass
+class RerankResult:
+    """重排结果数据类"""
+    index: int
+    relevance_score: float
+    document: str
+
+
 class SiliconFlowEmbeddingClient:
     """SiliconFlow 嵌入服务客户端"""
     
@@ -255,6 +263,111 @@ class SiliconFlowEmbeddingClient:
                 raise
         
         raise Exception(f"嵌入请求失败，已重试 {self.max_retries} 次")
+    
+    async def rerank_documents(self, 
+                              query: str, 
+                              documents: List[str],
+                              model: str = "Qwen/Qwen3-Reranker-8B",
+                              top_k: int = None) -> List[RerankResult]:
+        """
+        重排文档
+        
+        Args:
+            query: 查询文本
+            documents: 候选文档列表
+            model: 重排模型名称
+            top_k: 返回Top-K结果，None表示返回全部
+            
+        Returns:
+            重排结果列表，按相关性分数降序排列
+        """
+        # 参数验证
+        if not query or not query.strip():
+            logger.warning("重排查询为空，跳过重排")
+            return []
+            
+        if not documents:
+            return []
+        
+        # 过滤空文档和None值，限制文档长度
+        valid_documents = []
+        for doc in documents:
+            if doc and isinstance(doc, str) and doc.strip():
+                cleaned_doc = doc.strip()
+                # 限制单个文档长度，避免API错误
+                if len(cleaned_doc) > 1500:
+                    cleaned_doc = cleaned_doc[:1500] + "..."
+                valid_documents.append(cleaned_doc)
+        
+        if not valid_documents:
+            logger.warning("所有候选文档无效，跳过重排")
+            return []
+        
+        # 验证top_k参数
+        if top_k is not None and top_k <= 0:
+            logger.warning(f"无效的top_k值: {top_k}，使用文档总数")
+            top_k = len(valid_documents)
+        
+        url = f"{self.api_base.rstrip('/')}/rerank"
+        
+        payload = {
+            "model": model,
+            "query": query.strip(),
+            "documents": valid_documents
+        }
+        
+        # 只在需要时添加可选参数
+        if top_k is not None and top_k < len(valid_documents):
+            payload["top_k"] = top_k
+        
+        for attempt in range(self.max_retries + 1):
+            try:
+                # 应用速率限制
+                async with self.throttler:
+                    response = await self.client.post(url, json=payload)
+                    response.raise_for_status()
+                    
+                    data = response.json()
+                    
+                    # 解析重排结果
+                    results = []
+                    for item in data.get("results", []):
+                        result = RerankResult(
+                            index=item["index"],
+                            relevance_score=item["relevance_score"],
+                            document=item.get("document", documents[item["index"]])
+                        )
+                        results.append(result)
+                    
+                    query_preview = query[:50] if len(query) > 50 else query
+                    logger.debug(f"重排完成: 查询='{query_preview}...', 文档数={len(documents)}, 返回={len(results)}个结果")
+                    return results
+                    
+            except httpx.HTTPStatusError as e:
+                if e.response.status_code == 429:  # 速率限制
+                    wait_time = min(2 ** attempt, 60)
+                    logger.warning(f"重排API遇到速率限制，等待 {wait_time} 秒后重试...")
+                    await asyncio.sleep(wait_time)
+                elif e.response.status_code >= 500:  # 服务器错误
+                    wait_time = min(2 ** attempt, 30)
+                    logger.warning(f"重排API服务器错误 {e.response.status_code}，等待 {wait_time} 秒后重试...")
+                    await asyncio.sleep(wait_time)
+                else:
+                    logger.error(f"重排API HTTP错误 {e.response.status_code}: {e.response.text}")
+                    raise
+                    
+            except (httpx.RequestError, asyncio.TimeoutError) as e:
+                wait_time = min(0.5 + attempt, 8)
+                error_detail = str(e) if str(e) else f"{type(e).__name__}"
+                error_type = "连接失败" if isinstance(e, httpx.ConnectError) else "读取超时" if isinstance(e, asyncio.TimeoutError) else "网络错误"
+                logger.warning(f"重排API {error_type}({error_detail})，等待 {wait_time:.1f}s 后第 {attempt + 2} 次尝试...")
+                await asyncio.sleep(wait_time)
+                
+            except Exception as e:
+                logger.error(f"重排请求失败: {e}")
+                raise
+        
+        raise Exception(f"重排请求失败，已重试 {self.max_retries} 次")
     
     def clear_cache(self):
         """清空缓存"""

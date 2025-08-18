@@ -40,11 +40,19 @@ import uvicorn
 from services.agents.multi_agent_coordinator import MultiAgentCoordinator
 from config.settings import get_settings
 
-# 配置日志
+# 配置日志 - 强制设置确保INFO级别输出
 logging.basicConfig(
     level=logging.INFO,
     format='%(asctime)s - %(name)s - %(levelname)s - %(message)s'
 )
+
+# 强制重新配置root logger以解决配置冲突问题
+root_logger = logging.getLogger()
+root_logger.setLevel(logging.INFO)
+if not root_logger.handlers:
+    handler = logging.StreamHandler()
+    handler.setFormatter(logging.Formatter('%(asctime)s - %(name)s - %(levelname)s - %(message)s'))
+    root_logger.addHandler(handler)
 logger = logging.getLogger(__name__)
 
 # 全局协调器实例

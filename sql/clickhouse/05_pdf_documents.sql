@@ -1,7 +1,9 @@
 -- PDF文档表
 -- 存储 hkexannpdf 目录下的PDF文档元数据
 
-CREATE TABLE IF NOT EXISTS pdf_documents (
+USE hkex_analysis;
+
+CREATE TABLE IF NOT EXISTS hkex_analysis.pdf_documents (
     -- 文档标识
     doc_id String COMMENT '文档ID',
     file_path String COMMENT '文件路径',
@@ -43,8 +45,8 @@ SETTINGS index_granularity = 8192
 COMMENT 'PDF文档元数据表';
 
 -- 创建索引
-CREATE INDEX IF NOT EXISTS idx_pdf_stock_code ON pdf_documents (stock_code) TYPE bloom_filter GRANULARITY 1;
-CREATE INDEX IF NOT EXISTS idx_pdf_document_type ON pdf_documents (document_type) TYPE bloom_filter GRANULARITY 1;
-CREATE INDEX IF NOT EXISTS idx_pdf_category ON pdf_documents (document_category) TYPE bloom_filter GRANULARITY 1;
-CREATE INDEX IF NOT EXISTS idx_pdf_title ON pdf_documents (document_title) TYPE tokenbf_v1(32768, 3, 0) GRANULARITY 1;
-CREATE INDEX IF NOT EXISTS idx_pdf_processing_status ON pdf_documents (processing_status) TYPE bloom_filter GRANULARITY 1;
+CREATE INDEX IF NOT EXISTS idx_pdf_stock_code ON hkex_analysis.pdf_documents (stock_code) TYPE bloom_filter GRANULARITY 1;
+CREATE INDEX IF NOT EXISTS idx_pdf_document_type ON hkex_analysis.pdf_documents (document_type) TYPE bloom_filter GRANULARITY 1;
+CREATE INDEX IF NOT EXISTS idx_pdf_category ON hkex_analysis.pdf_documents (document_category) TYPE bloom_filter GRANULARITY 1;
+CREATE INDEX IF NOT EXISTS idx_pdf_title ON hkex_analysis.pdf_documents (document_title) TYPE tokenbf_v1(32768, 3, 0) GRANULARITY 1;
+CREATE INDEX IF NOT EXISTS idx_pdf_processing_status ON hkex_analysis.pdf_documents (processing_status) TYPE bloom_filter GRANULARITY 1;

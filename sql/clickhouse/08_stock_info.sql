@@ -1,7 +1,9 @@
 -- 股票基础信息表
 -- 存储股票的基本信息
 
-CREATE TABLE IF NOT EXISTS stock_info (
+USE hkex_analysis;
+
+CREATE TABLE IF NOT EXISTS hkex_analysis.stock_info (
     -- 股票标识
     stock_code String COMMENT '股票代码',
     company_name String COMMENT '公司名称',
@@ -40,8 +42,8 @@ SETTINGS index_granularity = 8192
 COMMENT '股票基础信息表';
 
 -- 创建索引
-CREATE INDEX IF NOT EXISTS idx_stock_company_name ON stock_info (company_name) TYPE tokenbf_v1(32768, 3, 0) GRANULARITY 1;
-CREATE INDEX IF NOT EXISTS idx_stock_industry ON stock_info (industry) TYPE bloom_filter GRANULARITY 1;
-CREATE INDEX IF NOT EXISTS idx_stock_sector ON stock_info (sector) TYPE bloom_filter GRANULARITY 1;
-CREATE INDEX IF NOT EXISTS idx_stock_listing_board ON stock_info (listing_board) TYPE bloom_filter GRANULARITY 1;
-CREATE INDEX IF NOT EXISTS idx_stock_trading_status ON stock_info (trading_status) TYPE bloom_filter GRANULARITY 1;
+CREATE INDEX IF NOT EXISTS idx_stock_company_name ON hkex_analysis.stock_info (company_name) TYPE tokenbf_v1(32768, 3, 0) GRANULARITY 1;
+CREATE INDEX IF NOT EXISTS idx_stock_industry ON hkex_analysis.stock_info (industry) TYPE bloom_filter GRANULARITY 1;
+CREATE INDEX IF NOT EXISTS idx_stock_sector ON hkex_analysis.stock_info (sector) TYPE bloom_filter GRANULARITY 1;
+CREATE INDEX IF NOT EXISTS idx_stock_listing_board ON hkex_analysis.stock_info (listing_board) TYPE bloom_filter GRANULARITY 1;
+CREATE INDEX IF NOT EXISTS idx_stock_trading_status ON hkex_analysis.stock_info (trading_status) TYPE bloom_filter GRANULARITY 1;

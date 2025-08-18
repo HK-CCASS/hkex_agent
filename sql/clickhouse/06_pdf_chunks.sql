@@ -1,7 +1,9 @@
 -- PDF文档块表
 -- 存储PDF文档的分块文本内容
 
-CREATE TABLE IF NOT EXISTS pdf_chunks (
+USE hkex_analysis;
+
+CREATE TABLE IF NOT EXISTS hkex_analysis.pdf_chunks (
     -- 分块标识
     chunk_id String COMMENT '分块ID',
     doc_id String COMMENT '文档ID',
@@ -41,6 +43,6 @@ SETTINGS index_granularity = 8192
 COMMENT 'PDF文档分块表';
 
 -- 创建索引
-CREATE INDEX IF NOT EXISTS idx_chunks_text ON pdf_chunks (text) TYPE tokenbf_v1(32768, 3, 0) GRANULARITY 1;
-CREATE INDEX IF NOT EXISTS idx_chunks_type ON pdf_chunks (chunk_type) TYPE bloom_filter GRANULARITY 1;
-CREATE INDEX IF NOT EXISTS idx_chunks_vector_status ON pdf_chunks (vector_status) TYPE bloom_filter GRANULARITY 1;
+CREATE INDEX IF NOT EXISTS idx_chunks_text ON hkex_analysis.pdf_chunks (text) TYPE tokenbf_v1(32768, 3, 0) GRANULARITY 1;
+CREATE INDEX IF NOT EXISTS idx_chunks_type ON hkex_analysis.pdf_chunks (chunk_type) TYPE bloom_filter GRANULARITY 1;
+CREATE INDEX IF NOT EXISTS idx_chunks_vector_status ON hkex_analysis.pdf_chunks (vector_status) TYPE bloom_filter GRANULARITY 1;
