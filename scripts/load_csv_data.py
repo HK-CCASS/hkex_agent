@@ -30,7 +30,7 @@ logger = logging.getLogger(__name__)
 async def main():
     """主函数"""
     parser = argparse.ArgumentParser(description='加载CSV事件数据到ClickHouse')
-    parser.add_argument('--csv-dir', default='event_csv', help='CSV文件目录')
+    parser.add_argument('--csv-dir', default='/Users/ericp/PycharmProjects/hkex_agent/event_csv', help='CSV文件目录')
     parser.add_argument('--clear-existing', action='store_true', help='清空现有数据')
     parser.add_argument('--validate-only', action='store_true', help='仅验证CSV文件，不加载数据')
     parser.add_argument('--summary', action='store_true', help='显示数据摘要')
@@ -54,7 +54,7 @@ async def main():
         pipeline = DataLoadingPipeline(
             csv_directory=args.csv_dir,
             clickhouse_host=args.clickhouse_host,
-            clickhouse_port=args.clickhouse_port
+            clickhouse_port=args.clickhouse_port,
         )
         
         # 如果只是要显示摘要

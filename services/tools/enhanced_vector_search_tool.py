@@ -12,6 +12,7 @@ from typing import List, Dict, Any
 
 from services.storage.clickhouse_pdf_storage import ClickHousePDFStorage
 from .vector_search_tool import VectorSearchTool, SearchResult
+from services.embeddings.siliconflow_client import SiliconFlowEmbeddingClient, RerankResult
 
 logger = logging.getLogger(__name__)
 
@@ -26,6 +27,8 @@ class EnhancedSearchResult:
     enhanced_metadata: Dict[str, Any]  # 来自ClickHouse的增强元数据
     distance: float
     relevance_score: float  # 综合相关性分数
+    rerank_score: float = None  # 重排分数
+    final_score: float = None  # 最终融合分数
 
 
 class EnhancedVectorSearchTool:
@@ -46,7 +49,9 @@ class EnhancedVectorSearchTool:
         # 强制使用v3集合，确保配置正确
         self.vector_tool = VectorSearchTool(collection_name='pdf_embeddings_v3')
         self.ch_storage = ClickHousePDFStorage()
-        logger.info("增强版向量检索工具初始化完成")
+        # 初始化重排客户端
+        self.rerank_client = SiliconFlowEmbeddingClient()
+        logger.info("增强版向量检索工具初始化完成（含重排功能）")
 
     async def enhanced_search(self, query: str, stock_code: str = None, document_types: List[str] = None,
                               date_range_months: int = 6, top_k: int = 10, quality_filter: bool = True,
@@ -134,9 +139,9 @@ class EnhancedVectorSearchTool:
             )
 
             if quality_filter:
-                # 放宽质量过滤：允许更多文档参与搜索
+                # 极大放宽质量过滤：优先恢复搜索功能
                 candidates = [doc for doc in candidates if
-                    doc.get('chunks_count', 0) >= 1 and doc.get('vectors_count', 0) >= 1  # 降低最低门槛
+                    doc.get('chunks_count', 0) >= 0 and doc.get('vectors_count', 0) >= 0  # 几乎不过滤
                 ]
 
             return candidates
@@ -383,3 +388,314 @@ class EnhancedVectorSearchTool:
         except Exception as e:
             logger.warning(f"计算时间新鲜度失败: {e}")
             return 0.3
+
+    async def enhanced_search_with_rerank(self, query: str, stock_code: str = None, 
+                                        document_types: List[str] = None,
+                                        date_range_months: int = 6, top_k: int = 10, 
+                                        quality_filter: bool = True,
+                                        score_threshold: float = 0.3, 
+                                        importance_threshold: float = 0.0,
+                                        enable_rerank: bool = None,
+                                        candidate_limit: int = None) -> List[EnhancedSearchResult]:
+        """
+        带重排功能的增强检索
+        
+        核心流程：
+        1. ClickHouse预过滤获取候选文档
+        2. Milvus向量检索获取初步结果
+        3. Qwen3-Reranker-8B重排优化
+        4. 智能分数融合 (70%重排 + 30%向量)
+        5. 综合排序返回最终结果
+        
+        Args:
+            query: 查询文本
+            stock_code: 股票代码过滤
+            document_types: 文档类型过滤
+            date_range_months: 时间范围（月数）
+            top_k: 最终返回结果数量
+            quality_filter: 是否启用质量过滤
+            score_threshold: 向量相似度阈值
+            importance_threshold: 重要性评分阈值
+            enable_rerank: 是否启用重排（None时使用配置）
+            candidate_limit: 候选文档限制（None时使用配置）
+            
+        Returns:
+            增强检索结果列表，按最终融合分数排序
+        """
+        try:
+            # 获取配置
+            from config.settings import settings
+            enable_rerank = enable_rerank if enable_rerank is not None else settings.enable_reranking
+            candidate_limit = candidate_limit if candidate_limit is not None else settings.rerank_candidate_limit
+            
+            logger.info(f"开始重排增强检索: '{query}' (股票={stock_code}, 重排={'开启' if enable_rerank else '关闭'})")
+            
+            # 如果未启用重排，回退到普通增强检索
+            if not enable_rerank:
+                logger.info("重排功能未启用，使用普通增强检索")
+                return await self.enhanced_search(
+                    query=query, stock_code=stock_code, document_types=document_types,
+                    date_range_months=date_range_months, top_k=top_k, quality_filter=quality_filter,
+                    score_threshold=score_threshold, importance_threshold=importance_threshold
+                )
+            
+            # 1. 获取候选文档（比最终需要的数量多，为重排提供足够选择空间）
+            extended_top_k = min(candidate_limit, top_k * 20)  # 5倍候选数量，但不超过限制
+            
+            initial_results = await self.enhanced_search(
+                query=query, stock_code=stock_code, document_types=document_types,
+                date_range_months=date_range_months, top_k=extended_top_k, 
+                quality_filter=quality_filter,
+                score_threshold=score_threshold, importance_threshold=importance_threshold
+            )
+            
+            if not initial_results:
+                logger.warning("初步检索无结果，无法进行重排")
+                return []
+            
+            # 用户要求：所有候选结果都必须进行重排，无论数量多少
+            # 移除原有的数量判断条件，确保始终执行重排
+            
+            # 2. 执行重排
+            logger.info(f"对{len(initial_results)}个候选结果进行重排（强制执行）")
+            reranked_results = await self._perform_reranking(query, initial_results)
+            
+            # 3. 智能分数融合
+            final_results = self._apply_score_fusion(reranked_results)
+            
+            # 4. 按最终分数排序并返回top_k
+            final_results.sort(key=lambda x: x.final_score, reverse=True)
+            final_results = final_results[:top_k]
+            
+            logger.info(f"重排增强检索完成: {len(final_results)}个最终结果")
+            return final_results
+            
+        except Exception as e:
+            logger.error(f"重排增强检索失败: {e}")
+            # 降级到普通增强检索
+            logger.info("降级到普通增强检索")
+            try:
+                return await self.enhanced_search(
+                    query=query, stock_code=stock_code, document_types=document_types,
+                    date_range_months=date_range_months, top_k=top_k, quality_filter=quality_filter,
+                    score_threshold=score_threshold, importance_threshold=importance_threshold
+                )
+            except Exception as fallback_error:
+                logger.error(f"降级检索也失败: {fallback_error}")
+                return []
+
+    async def _perform_reranking(self, query: str, candidates: List[EnhancedSearchResult]) -> List[EnhancedSearchResult]:
+        """
+        执行重排操作
+        
+        Args:
+            query: 查询文本
+            candidates: 候选结果列表
+            
+        Returns:
+            带重排分数的结果列表
+        """
+        try:
+            # 参数验证
+            if not query or not query.strip():
+                logger.warning("重排查询为空，跳过重排")
+                for candidate in candidates:
+                    candidate.rerank_score = candidate.score
+                return candidates
+            
+            if not candidates:
+                return candidates
+            
+            # 准备重排输入 - 清理和验证文档内容
+            valid_documents = []
+            valid_indices = []
+            
+            for i, result in enumerate(candidates):
+                content = result.content
+                if content and isinstance(content, str) and content.strip():
+                    # 清理内容：移除特殊字符，限制长度
+                    cleaned_content = content.strip()[:2000]  # 限制文档长度
+                    valid_documents.append(cleaned_content)
+                    valid_indices.append(i)
+                else:
+                    logger.warning(f"候选文档{i}内容无效，跳过重排")
+            
+            if not valid_documents:
+                logger.warning("所有候选文档无效，跳过重排")
+                for candidate in candidates:
+                    candidate.rerank_score = candidate.score
+                return candidates
+            
+            # 限制重排文档数量，避免API超限
+            max_rerank_docs = 200  # 设置最大重排文档数
+            if len(valid_documents) > max_rerank_docs:
+                logger.info(f"文档数量({len(valid_documents)})超过限制，只重排前{max_rerank_docs}个")
+                valid_documents = valid_documents[:max_rerank_docs]
+                valid_indices = valid_indices[:max_rerank_docs]
+            
+            # 调用重排API
+            rerank_results = await self.rerank_client.rerank_documents(
+                query=query.strip(), 
+                documents=valid_documents,
+                top_k=len(valid_documents)  # 重排全部有效文档
+            )
+            
+            # 创建重排分数映射
+            rerank_score_map = {}
+            for result in rerank_results:
+                if result.index < len(valid_indices):
+                    original_index = valid_indices[result.index]
+                    rerank_score_map[original_index] = result.relevance_score
+            
+            # 更新候选结果的重排分数
+            for i, candidate in enumerate(candidates):
+                if i in rerank_score_map:
+                    candidate.rerank_score = rerank_score_map[i]
+                else:
+                    # 未重排的文档使用原始分数
+                    candidate.rerank_score = candidate.score
+            
+            logger.info(f"重排完成: 处理{len(valid_documents)}/{len(candidates)}个文档")
+            return candidates
+            
+        except Exception as e:
+            logger.error(f"重排操作失败: {e}")
+            # 重排失败时，设置默认重排分数为向量相似度分数
+            for candidate in candidates:
+                candidate.rerank_score = candidate.score
+            return candidates
+
+    def _apply_score_fusion(self, results: List[EnhancedSearchResult]) -> List[EnhancedSearchResult]:
+        """
+        应用智能分数融合算法
+        
+        融合策略：
+        - 重排分数权重: 70%
+        - 向量相似度权重: 30%
+        
+        Args:
+            results: 带重排分数的结果列表
+            
+        Returns:
+            带最终融合分数的结果列表
+        """
+        try:
+            from config.settings import settings
+            
+            # 获取权重配置
+            rerank_weight = settings.rerank_score_weight  # 默认0.7
+            vector_weight = 1.0 - rerank_weight  # 默认0.3
+            
+            for result in results:
+                # 确保重排分数存在
+                if result.rerank_score is None:
+                    result.rerank_score = result.score
+                
+                # 计算融合分数
+                result.final_score = (
+                    result.rerank_score * rerank_weight + 
+                    result.score * vector_weight
+                )
+                
+                # 确保分数在合理范围内
+                result.final_score = max(0.0, min(1.0, result.final_score))
+            
+            logger.debug(f"分数融合完成: 重排权重={rerank_weight}, 向量权重={vector_weight}")
+            return results
+            
+        except Exception as e:
+            logger.error(f"分数融合失败: {e}")
+            # 融合失败时，使用重排分数作为最终分数
+            for result in results:
+                result.final_score = result.rerank_score if result.rerank_score is not None else result.score
+            return results
+
+    async def compare_rerank_performance(self, test_queries: List[str], stock_code: str = None):
+        """
+        对比重排前后的检索性能
+        
+        Args:
+            test_queries: 测试查询列表
+            stock_code: 股票代码
+            
+        Returns:
+            性能对比结果
+        """
+        comparison_results = []
+        
+        for query in test_queries:
+            try:
+                # 不使用重排的结果
+                start_time = asyncio.get_event_loop().time()
+                normal_results = await self.enhanced_search(
+                    query=query, stock_code=stock_code, top_k=10
+                )
+                normal_time = asyncio.get_event_loop().time() - start_time
+                
+                # 使用重排的结果
+                start_time = asyncio.get_event_loop().time()
+                rerank_results = await self.enhanced_search_with_rerank(
+                    query=query, stock_code=stock_code, top_k=10, enable_rerank=True
+                )
+                rerank_time = asyncio.get_event_loop().time() - start_time
+                
+                # 分析结果质量差异
+                quality_improvement = self._analyze_quality_improvement(normal_results, rerank_results)
+                
+                comparison_results.append({
+                    'query': query,
+                    'normal_count': len(normal_results),
+                    'rerank_count': len(rerank_results),
+                    'normal_time': normal_time,
+                    'rerank_time': rerank_time,
+                    'time_overhead': rerank_time - normal_time,
+                    'quality_improvement': quality_improvement
+                })
+                
+            except Exception as e:
+                logger.error(f"性能对比失败 (查询: {query}): {e}")
+                comparison_results.append({
+                    'query': query,
+                    'error': str(e)
+                })
+        
+        return comparison_results
+
+    def _analyze_quality_improvement(self, normal_results: List[EnhancedSearchResult], 
+                                   rerank_results: List[EnhancedSearchResult]) -> Dict[str, Any]:
+        """
+        分析重排后的质量改进
+        
+        Args:
+            normal_results: 普通检索结果
+            rerank_results: 重排检索结果
+            
+        Returns:
+            质量改进分析结果
+        """
+        try:
+            if not normal_results or not rerank_results:
+                return {"improvement": 0.0, "analysis": "无足够结果进行对比"}
+            
+            # 计算平均分数提升
+            normal_avg_score = sum(r.relevance_score for r in normal_results) / len(normal_results)
+            rerank_avg_score = sum(r.final_score for r in rerank_results) / len(rerank_results)
+            
+            score_improvement = rerank_avg_score - normal_avg_score
+            
+            # 计算排序一致性（Top-3）
+            top3_normal = [r.id for r in normal_results[:3]]
+            top3_rerank = [r.id for r in rerank_results[:3]]
+            consistency = len(set(top3_normal) & set(top3_rerank)) / 3.0
+            
+            return {
+                "score_improvement": score_improvement,
+                "avg_normal_score": normal_avg_score,
+                "avg_rerank_score": rerank_avg_score,
+                "top3_consistency": consistency,
+                "analysis": f"重排后平均分数{'提升' if score_improvement > 0 else '下降'}{abs(score_improvement):.3f}"
+            }
+            
+        except Exception as e:
+            logger.error(f"质量分析失败: {e}")
+            return {"improvement": 0.0, "analysis": f"分析失败: {e}"}

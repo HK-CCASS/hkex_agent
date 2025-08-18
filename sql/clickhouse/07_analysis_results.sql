@@ -1,7 +1,9 @@
 -- 分析结果表
 -- 存储多Agent分析的结果
 
-CREATE TABLE IF NOT EXISTS analysis_results (
+USE hkex_analysis;
+
+CREATE TABLE IF NOT EXISTS hkex_analysis.analysis_results (
     -- 分析标识
     analysis_id String COMMENT '分析ID',
     session_id Nullable(String) COMMENT '会话ID',
@@ -44,8 +46,8 @@ SETTINGS index_granularity = 8192
 COMMENT '分析结果表';
 
 -- 创建索引
-CREATE INDEX IF NOT EXISTS idx_analysis_stock_code ON analysis_results (stock_code) TYPE bloom_filter GRANULARITY 1;
-CREATE INDEX IF NOT EXISTS idx_analysis_event_type ON analysis_results (event_type) TYPE bloom_filter GRANULARITY 1;
-CREATE INDEX IF NOT EXISTS idx_analysis_query_type ON analysis_results (query_type) TYPE bloom_filter GRANULARITY 1;
-CREATE INDEX IF NOT EXISTS idx_analysis_status ON analysis_results (status) TYPE bloom_filter GRANULARITY 1;
-CREATE INDEX IF NOT EXISTS idx_analysis_recommendation ON analysis_results (recommendation_type) TYPE bloom_filter GRANULARITY 1;
+CREATE INDEX IF NOT EXISTS idx_analysis_stock_code ON hkex_analysis.analysis_results (stock_code) TYPE bloom_filter GRANULARITY 1;
+CREATE INDEX IF NOT EXISTS idx_analysis_event_type ON hkex_analysis.analysis_results (event_type) TYPE bloom_filter GRANULARITY 1;
+CREATE INDEX IF NOT EXISTS idx_analysis_query_type ON hkex_analysis.analysis_results (query_type) TYPE bloom_filter GRANULARITY 1;
+CREATE INDEX IF NOT EXISTS idx_analysis_status ON hkex_analysis.analysis_results (status) TYPE bloom_filter GRANULARITY 1;
+CREATE INDEX IF NOT EXISTS idx_analysis_recommendation ON hkex_analysis.analysis_results (recommendation_type) TYPE bloom_filter GRANULARITY 1;

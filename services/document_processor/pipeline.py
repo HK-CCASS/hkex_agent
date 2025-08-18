@@ -54,13 +54,15 @@ class DocumentProcessingPipeline:
     
     def discover_pdf_files(self, 
                           stock_codes: Optional[List[str]] = None,
-                          max_files: Optional[int] = None) -> List[Path]:
+                          max_files: Optional[int] = None,
+                          path_filter: Optional[str] = None) -> List[Path]:
         """
         发现PDF文件
         
         Args:
             stock_codes: 指定股票代码列表，None表示处理所有
             max_files: 最大文件数量限制
+            path_filter: 路径筛选关键词，只保留路径中包含该关键词的文件
             
         Returns:
             PDF文件路径列表
@@ -87,12 +89,18 @@ class DocumentProcessingPipeline:
         # 按修改时间排序（新文件优先）
         pdf_files.sort(key=lambda x: x.stat().st_mtime, reverse=True)
         
+        # 路径筛选
+        if path_filter:
+            original_count = len(pdf_files)
+            pdf_files = [f for f in pdf_files if path_filter in f.as_posix()]
+            logger.info(f"路径筛选 '{path_filter}': {original_count} -> {len(pdf_files)} 个文件")
+        
         # 限制数量
         if max_files and len(pdf_files) > max_files:
             pdf_files = pdf_files[:max_files]
             logger.info(f"限制处理文件数量为: {max_files}")
         
-        logger.info(f"发现 {len(pdf_files)} 个PDF文件")
+        logger.info(f"最终发现 {len(pdf_files)} 个PDF文件")
         
         # 显示文件分布
         if pdf_files:
@@ -249,6 +257,7 @@ class DocumentProcessingPipeline:
     async def run_pipeline(self, 
                          stock_codes: Optional[List[str]] = None,
                          max_files: Optional[int] = None,
+                         path_filter: Optional[str] = None,
                          progress_callback: Optional[callable] = None) -> Dict[str, Any]:
         """
         运行完整的文档处理管道
@@ -256,6 +265,7 @@ class DocumentProcessingPipeline:
         Args:
             stock_codes: 指定处理的股票代码
             max_files: 最大文件数量
+            path_filter: 路径筛选关键词
             progress_callback: 进度回调函数
             
         Returns:
@@ -276,7 +286,7 @@ class DocumentProcessingPipeline:
             
             # 2. 发现PDF文件
             logger.info("📁 扫描PDF文件...")
-            pdf_files = self.discover_pdf_files(stock_codes, max_files)
+            pdf_files = self.discover_pdf_files(stock_codes, max_files, path_filter)
             
             if not pdf_files:
                 logger.warning("未发现可处理的PDF文件")

@@ -3,13 +3,14 @@ ClickHouse查询工具
 为Agent提供结构化的数据查询接口
 """
 
-import logging
 import asyncio
-import httpx
-from typing import Dict, List, Any, Optional, Union
-from datetime import datetime, date
-from dataclasses import dataclass
 import json
+import logging
+from dataclasses import dataclass
+from datetime import datetime, date
+from typing import Dict, List, Any, Optional
+
+import httpx
 
 from config.settings import settings
 
@@ -37,11 +38,8 @@ class ClickHouseQueryTool:
     3. 时间序列分析
     4. 对比分析
     """
-    
-    def __init__(self, 
-                 host: str = None,
-                 port: int = None,
-                 database: str = None):
+
+    def __init__(self, host: str = None, port: int = None, database: str = None):
         """
         初始化查询工具
         
@@ -50,17 +48,17 @@ class ClickHouseQueryTool:
             port: HTTP端口  
             database: 数据库名
         """
-        self.host = host or settings.clickhouse_host
-        self.port = port or settings.clickhouse_port
-        self.database = database or settings.clickhouse_database
+        self.host = settings.clickhouse_host
+        self.port = settings.clickhouse_port
+        self.database = settings.clickhouse_database
         self.user = settings.clickhouse_user
         self.password = settings.clickhouse_password
-        
-        self.base_url = f"http://{self.host}:{self.port}"
+
+        self.base_url = f"http://{self.host}:{self.port}/"
         self.client = httpx.AsyncClient(timeout=30)
-        
+
         logger.info(f"ClickHouse查询工具初始化: {self.host}:{self.port}/{self.database}")
-    
+
     async def execute_query(self, query: str, params: dict = None) -> QueryResult:
         """
         执行查询
@@ -73,7 +71,7 @@ class ClickHouseQueryTool:
             查询结果
         """
         start_time = asyncio.get_event_loop().time()
-        
+
         try:
             # 参数化查询处理
             if params:
@@ -105,121 +103,74 @@ class ClickHouseQueryTool:
                         formatted_query = formatted_query.replace(placeholder, f"'{str(value)}'")
             else:
                 formatted_query = query.strip()
-            
+
             # 对于查询语句自动添加FORMAT JSON，但INSERT/UPDATE/DELETE语句不需要
             query_upper = formatted_query.upper().strip()
-            is_select_query = query_upper.startswith('SELECT') or query_upper.startswith('SHOW') or query_upper.startswith('DESCRIBE')
-            
+            is_select_query = query_upper.startswith('SELECT') or query_upper.startswith(
+                'SHOW') or query_upper.startswith('DESCRIBE')
+
             if is_select_query and not query_upper.endswith(('FORMAT JSON', 'FORMAT JSONLINES', 'FORMAT TSVORAW')):
                 formatted_query += ' FORMAT JSON'
-            
-            response = await self.client.post(
-                self.base_url,
+
+            response = await self.client.post(self.base_url, 
+                params={"database": self.database},
                 data=formatted_query,
-                headers={"Content-Type": "text/plain"},
-                auth=(self.user, self.password)
-            )
-            
+                headers={"Content-Type": "text/plain"}, auth=(self.user, self.password))
+
             execution_time = asyncio.get_event_loop().time() - start_time
-            
+
             if response.status_code != 200:
-                return QueryResult(
-                    success=False,
-                    data=[],
-                    total_rows=0,
-                    execution_time=execution_time,
-                    error=f"HTTP {response.status_code}: {response.text}",
-                    query=query
-                )
-            
+                return QueryResult(success=False, data=[], total_rows=0, execution_time=execution_time,
+                    error=f"HTTP {response.status_code}: {response.text}", query=query)
+
             # 解析结果
             result_text = response.text.strip()
             if not result_text:
-                return QueryResult(
-                    success=True,
-                    data=[],
-                    total_rows=0,
-                    execution_time=execution_time,
-                    query=query
-                )
-            
+                return QueryResult(success=True, data=[], total_rows=0, execution_time=execution_time, query=query)
+
             # 尝试解析为JSON格式
             try:
                 data = json.loads(result_text)
                 if isinstance(data, list):
-                    return QueryResult(
-                        success=True,
-                        data=data,
-                        total_rows=len(data),
-                        execution_time=execution_time,
-                        query=query
-                    )
+                    return QueryResult(success=True, data=data, total_rows=len(data), execution_time=execution_time,
+                        query=query)
                 elif isinstance(data, dict):
                     # ClickHouse FORMAT JSON返回的结构: {"meta": [...], "data": [...], "rows": N}
                     if "data" in data and isinstance(data["data"], list):
-                        return QueryResult(
-                            success=True,
-                            data=data["data"],
-                            total_rows=data.get("rows", len(data["data"])),
-                            execution_time=execution_time,
-                            query=query
-                        )
+                        return QueryResult(success=True, data=data["data"],
+                            total_rows=data.get("rows", len(data["data"])), execution_time=execution_time, query=query)
                     else:
                         # 单行结果，如统计查询
-                        return QueryResult(
-                            success=True,
-                            data=[data],
-                            total_rows=1,
-                            execution_time=execution_time,
-                            query=query
-                        )
+                        return QueryResult(success=True, data=[data], total_rows=1, execution_time=execution_time,
+                            query=query)
                 else:
                     # 单个值，如COUNT(*)查询
-                    return QueryResult(
-                        success=True,
-                        data=[{"value": data}],
-                        total_rows=1,
-                        execution_time=execution_time,
-                        query=query
-                    )
+                    return QueryResult(success=True, data=[{"value": data}], total_rows=1,
+                        execution_time=execution_time, query=query)
             except json.JSONDecodeError:
                 # 解析为文本行
                 lines = result_text.split('\n')
                 clean_lines = [line.strip() for line in lines if line.strip()]
-                
+
                 if len(clean_lines) == 1 and clean_lines[0].isdigit():
                     # 单个数字结果
                     data = [{"count": int(clean_lines[0])}]
                 else:
                     # 多行文本结果
                     data = [{"result": line} for line in clean_lines]
-                
-                return QueryResult(
-                    success=True,
-                    data=data,
-                    total_rows=len(data),
-                    execution_time=execution_time,
-                    query=query
-                )
-                
+
+                return QueryResult(success=True, data=data, total_rows=len(data), execution_time=execution_time,
+                    query=query)
+
         except Exception as e:
             execution_time = asyncio.get_event_loop().time() - start_time
             logger.error(f"查询执行失败: {e}")
-            return QueryResult(
-                success=False,
-                data=[],
-                total_rows=0,
-                execution_time=execution_time,
-                error=str(e),
-                query=query
-            )
-    
-    async def get_rights_issue_events(self,
-                                    stock_code: Optional[str] = None,
-                                    date_from: Optional[date] = None,
-                                    date_to: Optional[date] = None,
-                                    status: Optional[str] = None,
-                                    limit: int = 100) -> QueryResult:
+            return QueryResult(success=False, data=[], total_rows=0, execution_time=execution_time, error=str(e),
+                query=query)
+
+    async def get_rights_issue_events(self, stock_code: Optional[str] = None, date_from: Optional[date] = None,
+                                      date_to: Optional[date] = None, status: Optional[str] = None,
+                                      limit: int = 100) -> QueryResult:
         """
         查询供股事件
         
@@ -234,7 +185,7 @@ class ClickHouseQueryTool:
             供股事件查询结果
         """
         conditions = []
-        
+
         if stock_code:
             conditions.append(f"stock_code = '{stock_code}'")
         if date_from:
@@ -243,9 +194,9 @@ class ClickHouseQueryTool:
             conditions.append(f"announcement_date <= '{date_to}'")
         if status:
             conditions.append(f"status = '{status}'")
-        
+
         where_clause = " WHERE " + " AND ".join(conditions) if conditions else ""
-        
+
         query = f"""
         SELECT 
             stock_code,
@@ -262,14 +213,11 @@ class ClickHouseQueryTool:
         LIMIT {limit}
         FORMAT JSON
         """
-        
+
         return await self.execute_query(query)
-    
-    async def get_placement_events(self,
-                                 stock_code: Optional[str] = None,
-                                 date_from: Optional[date] = None,
-                                 date_to: Optional[date] = None,
-                                 limit: int = 100) -> QueryResult:
+
+    async def get_placement_events(self, stock_code: Optional[str] = None, date_from: Optional[date] = None,
+                                   date_to: Optional[date] = None, limit: int = 100) -> QueryResult:
         """
         查询配股事件
         
@@ -283,16 +231,16 @@ class ClickHouseQueryTool:
             配股事件查询结果
         """
         conditions = []
-        
+
         if stock_code:
             conditions.append(f"stock_code = '{stock_code}'")
         if date_from:
             conditions.append(f"announcement_date >= '{date_from}'")
         if date_to:
             conditions.append(f"announcement_date <= '{date_to}'")
-        
+
         where_clause = " WHERE " + " AND ".join(conditions) if conditions else ""
-        
+
         query = f"""
         SELECT 
             stock_code,
@@ -310,14 +258,11 @@ class ClickHouseQueryTool:
         LIMIT {limit}
         FORMAT JSON
         """
-        
+
         return await self.execute_query(query)
-    
-    async def get_consolidation_events(self,
-                                     stock_code: Optional[str] = None,
-                                     date_from: Optional[date] = None,
-                                     date_to: Optional[date] = None,
-                                     limit: int = 100) -> QueryResult:
+
+    async def get_consolidation_events(self, stock_code: Optional[str] = None, date_from: Optional[date] = None,
+                                       date_to: Optional[date] = None, limit: int = 100) -> QueryResult:
         """
         查询合股事件
         
@@ -331,16 +276,16 @@ class ClickHouseQueryTool:
             合股事件查询结果
         """
         conditions = []
-        
+
         if stock_code:
             conditions.append(f"stock_code = '{stock_code}'")
         if date_from:
             conditions.append(f"announcement_date >= '{date_from}'")
         if date_to:
             conditions.append(f"announcement_date <= '{date_to}'")
-        
+
         where_clause = " WHERE " + " AND ".join(conditions) if conditions else ""
-        
+
         query = f"""
         SELECT 
             stock_code,
@@ -356,9 +301,9 @@ class ClickHouseQueryTool:
         LIMIT {limit}
         FORMAT JSON
         """
-        
+
         return await self.execute_query(query)
-    
+
     async def get_company_events_summary(self, stock_code: str) -> QueryResult:
         """
         获取公司事件摘要
@@ -400,12 +345,10 @@ class ClickHouseQueryTool:
         
         FORMAT JSON
         """
-        
+
         return await self.execute_query(query)
-    
-    async def get_market_trend_analysis(self,
-                                      event_type: str = "rights_issue",
-                                      months_back: int = 12) -> QueryResult:
+
+    async def get_market_trend_analysis(self, event_type: str = "rights_issue", months_back: int = 12) -> QueryResult:
         """
         获取市场趋势分析
         
@@ -417,7 +360,7 @@ class ClickHouseQueryTool:
             市场趋势数据
         """
         start_date = datetime.now().date().replace(day=1)
-        
+
         if event_type == "rights_issue":
             table = "rights_issue"
             price_field = "rights_price"
@@ -427,7 +370,7 @@ class ClickHouseQueryTool:
         else:
             table = "consolidation"
             price_field = "NULL"
-        
+
         query = f"""
         SELECT 
             toYYYYMM(announcement_date) as month_key,
@@ -441,12 +384,11 @@ class ClickHouseQueryTool:
         ORDER BY month_key DESC
         FORMAT JSON
         """
-        
+
         return await self.execute_query(query)
-    
-    async def get_price_discount_analysis(self, 
-                                        stock_codes: Optional[List[str]] = None,
-                                        months_back: int = 12) -> QueryResult:
+
+    async def get_price_discount_analysis(self, stock_codes: Optional[List[str]] = None,
+                                          months_back: int = 12) -> QueryResult:
         """
         获取价格折让分析
         
@@ -461,7 +403,7 @@ class ClickHouseQueryTool:
         if stock_codes:
             stock_list = "','".join(stock_codes)
             stock_filter = f"AND stock_code IN ('{stock_list}')"
-        
+
         query = f"""
         SELECT 
             stock_code,
@@ -483,12 +425,10 @@ class ClickHouseQueryTool:
         ORDER BY discount_rate DESC
         FORMAT JSON
         """
-        
+
         return await self.execute_query(query)
-    
-    async def get_industry_comparison(self, 
-                                    stock_code: str,
-                                    event_type: str = "rights_issue") -> QueryResult:
+
+    async def get_industry_comparison(self, stock_code: str, event_type: str = "rights_issue") -> QueryResult:
         """
         获取行业对比数据
         
@@ -506,7 +446,7 @@ class ClickHouseQueryTool:
             table = "placement"
         else:
             table = "consolidation"
-        
+
         query = f"""
         WITH target_company AS (
             SELECT company_name 
@@ -528,9 +468,9 @@ class ClickHouseQueryTool:
         LIMIT 50
         FORMAT JSON
         """
-        
+
         return await self.execute_query(query)
-    
+
     async def get_statistical_summary(self, table_name: str) -> QueryResult:
         """
         获取表的统计摘要
@@ -554,9 +494,9 @@ class ClickHouseQueryTool:
         FROM {self.database}.{table_name}
         FORMAT JSON
         """
-        
+
         return await self.execute_query(query)
-    
+
     async def close(self):
         """关闭连接"""
         await self.client.aclose()

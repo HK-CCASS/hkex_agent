@@ -1,7 +1,9 @@
 -- 合股事件表
 -- 基于 event_csv/合股.csv 的字段结构
 
-CREATE TABLE IF NOT EXISTS consolidation (
+USE hkex_analysis;
+
+CREATE TABLE IF NOT EXISTS hkex_analysis.consolidation (
     -- 基础信息
     stock_code String COMMENT '股票代码',
     company_name String COMMENT '公司名称',
@@ -34,6 +36,6 @@ SETTINGS index_granularity = 8192
 COMMENT '合股事件数据表';
 
 -- 创建索引
-CREATE INDEX IF NOT EXISTS idx_consolidation_stock_code ON consolidation (stock_code) TYPE bloom_filter GRANULARITY 1;
-CREATE INDEX IF NOT EXISTS idx_consolidation_status ON consolidation (status) TYPE bloom_filter GRANULARITY 1;
-CREATE INDEX IF NOT EXISTS idx_consolidation_ratio ON consolidation (consolidation_ratio) TYPE bloom_filter GRANULARITY 1;
+CREATE INDEX IF NOT EXISTS idx_consolidation_stock_code ON hkex_analysis.consolidation (stock_code) TYPE bloom_filter GRANULARITY 1;
+CREATE INDEX IF NOT EXISTS idx_consolidation_status ON hkex_analysis.consolidation (status) TYPE bloom_filter GRANULARITY 1;
+CREATE INDEX IF NOT EXISTS idx_consolidation_ratio ON hkex_analysis.consolidation (consolidation_ratio) TYPE bloom_filter GRANULARITY 1;

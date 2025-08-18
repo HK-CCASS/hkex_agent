@@ -123,7 +123,7 @@ async def init_clickhouse_schema():
         return False
     
     # 2. 获取SQL文件列表
-    sql_dir = Path("sql/clickhouse")
+    sql_dir = Path("/Users/ericp/PycharmProjects/hkex_agent/sql/clickhouse")
     if not sql_dir.exists():
         logger.error(f"❌ SQL目录不存在: {sql_dir}")
         return False

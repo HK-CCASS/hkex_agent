@@ -66,7 +66,7 @@ class Settings(BaseSettings):
     
     # ClickHouse 配置 - 时序数据存储
     clickhouse_host: str = "localhost"
-    clickhouse_port: int = 8124  # HTTP端口，对应Docker的8123
+    clickhouse_port: int = 8124  # HTTP端口，与Docker映射配置一致
     clickhouse_database: str = "hkex_analysis"
     clickhouse_user: str = "root"  # 与Docker配置一致
     clickhouse_password: str = "123456"  # 与Docker配置一致
@@ -93,6 +93,13 @@ class Settings(BaseSettings):
     max_agent_iterations: int = 5  # Agent最大迭代次数
     agent_timeout: int = 120  # Agent超时时间（秒）
     embedding_dimension: int = 4096  # 嵌入向量维度
+    
+    # 重排模型配置 - Reranking功能设置
+    enable_reranking: bool = True  # 是否启用重排功能
+    rerank_candidate_limit: int = 30  # 候选文档数量限制
+    rerank_score_weight: float = 0.7  # 重排分数权重
+    rerank_timeout: int = 10  # 重排请求超时时间（秒）
+    rerank_model: str = "Qwen/Qwen3-Reranker-8B"  # 重排模型名称
     
     # 向量集合配置 - Milvus集合设置
     pdf_embeddings_collection: str = "pdf_embeddings_v3"

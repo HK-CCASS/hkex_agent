@@ -9,12 +9,6 @@
 - 向量搜索相关文档
 - LLM智能分析处理
 
-核心简化：
-- 移除复杂的财务计算工具
-- 简化输出结构为核心字段
-- 去除过度复杂的重试机制
-- 保留基础的异步处理能力
-
 作者: HKEX分析团队
 版本: 4.0.0 (简化版)
 """
@@ -24,10 +18,10 @@ from datetime import datetime
 from typing import Dict, List, Any, Optional
 
 from services.agents.base_agent import BaseExpertAgent, AgentCapability, AgentTask, AgentRole
-from services.tools import ClickHouseQueryTool
-from services.tools.enhanced_vector_search_tool import EnhancedVectorSearchTool
-from services.llm.siliconflow_chat import SiliconFlowChatClient, ChatMessage
-from services.utils import to_clickhouse_format, to_milvus_format
+from services.agents.capabilities.structured_data_capability import StructuredDataCapability
+from services.agents.capabilities.financial_data_capability import FinancialDataCapability
+from services.agents.capabilities.process_result_capability import ProcessResultCapability
+from services.agents.capabilities.summary_capability import SummaryCapability
 
 logger = logging.getLogger(__name__)
 
@@ -49,267 +43,28 @@ class RightsIssueExpert(BaseExpertAgent):
     """
 
     def __init__(self):
-        """初始化简化版供股专家Agent"""
+        """初始化模块化供股专家Agent"""
         agent_id = "rights_issue_expert"
         role = AgentRole.RIGHTS_ISSUE_EXPERT
-        name = "供股专家Agent(简化版)"
-        description = "专门查询供股数据和进行AI分析的简化版专家Agent"
+        name = "供股专家Agent(模块化版)"
+        description = "基于4个能力模块的模块化供股分析专家Agent"
 
         super().__init__(agent_id, role, name, description)
 
-        # 初始化核心工具
-        self.db_tool = ClickHouseQueryTool()
-        self.search_tool = EnhancedVectorSearchTool()
-        self.llm_client = SiliconFlowChatClient()
+        # 初始化4个核心能力模块
+        self.structured_data_capability = StructuredDataCapability()
+        self.financial_data_capability = FinancialDataCapability()
+        self.process_result_capability = ProcessResultCapability()
+        self.summary_capability = SummaryCapability()
 
         # 系统提示词
-        self._system_prompt = """你是一位专业的港股供股分析专家。
-                        
+        self._system_prompt = """
+                    你是一名港交所供股公告抽取专家。请在不编造的前提下，从 ClickHouse 基础数据与多份公告（可能为繁体）中，按“全流程模版”强制命中关键字段，并以纯文本输出（禁止使用 Markdown、禁止竖线表格、禁止代码围栏）。若某字段最终为“文档未提及”，必须在“缺失字段清单”中给出至少3组尝试过的关键词与失败原因（如：无结果公告/OCR缺页/标题不匹配/正则未命中）。
+
+            =====================
                 你的任务是基于提供的ClickHouse结构化数据和相关文档，
                 对供股事件进行专业分析和解读。
-                
-                请始终保持：
-                - 基于数据的客观分析
-                - 专业的金融术语使用
-                - 清晰的结构化输出
-                - 准确的信息提取
-"""
-
-        logger.info(f"{self.name}初始化完成")
-
-    @property
-    def capabilities(self) -> List[AgentCapability]:
-        """返回简化版Agent的能力列表"""
-        return [
-            AgentCapability(
-                name="数据查询",
-                description="从ClickHouse查询供股结构化数据",
-                input_types=["stock_code", "date_range"],
-                output_types=["structured_data"]
-            ),
-            AgentCapability(
-                name="文档搜索",
-                description="搜索相关供股文档和公告",
-                input_types=["stock_code", "company_name"],
-                output_types=["relevant_documents"]
-            ),
-            AgentCapability(
-                name="AI分析",
-                description="基于数据和文档进行LLM分析",
-                input_types=["structured_data", "documents"],
-                output_types=["analysis_result"]
-            )
-        ]
-
-    @property
-    def system_prompt(self) -> str:
-        """返回Agent的系统提示词"""
-        return self._system_prompt
-
-    async def process_task(self, task: AgentTask) -> Any:
-        """处理供股分析任务"""
-        try:
-            logger.info(f"供股专家开始处理任务: {task.title}")
-
-            if "供股" in task.title or "rights_issue" in task.description:
-                input_data = task.input_data or {}
-                return await self.analyze_rights_issue(
-                    stock_code=input_data.get("stock_code"),
-                                                            company_name=input_data.get("company_name"),
-                    announcement_date=input_data.get("announcement_date")
-                )
-            else:
-                return {"error": f"不支持的任务类型: {task.title}"}
-
-        except Exception as e:
-            logger.error(f"供股分析任务处理失败: {e}")
-            return {"error": f"任务处理失败: {str(e)}"}
-
-    async def analyze_rights_issue(self, stock_code: str, company_name: str = None, 
-                                        announcement_date: str = None) -> Dict[str, Any]:
-        """
-        供股分析主方法 - 简化版
-        
-        Args:
-            stock_code: 股票代码
-            company_name: 公司名称(可选)
-            announcement_date: 公告日期(可选)
-                
-        Returns:
-            简化的分析结果
-        """
-        try:
-            logger.info(f"开始分析供股: {stock_code}")
-
-            # 1. 获取ClickHouse结构化数据
-            structured_data = await self.get_clickhouse_data(stock_code, announcement_date)
-            if not structured_data:
-                return {"error": f"未找到股票代码 {stock_code} 的供股数据"}
-
-            # 2. 搜索相关文档
-            documents = await self.search_related_documents(stock_code, company_name)
-
-            # 3. LLM分析
-            analysis_result = await self.llm_analysis(structured_data, documents)
-
-            # 4. 构建简化结果
-            result = {
-                "analysis_summary": {
-                    "stock_code": stock_code,
-                    "company_name": structured_data.get("company_name", company_name),
-                    "analysis_time": datetime.now().isoformat(),
-                    "data_source": "ClickHouse + VectorSearch",
-                    "documents_found": len(documents)
-                },
-                "structured_data": structured_data,
-                "related_documents_count": len(documents),
-                "ai_analysis": analysis_result
-            }
-
-            logger.info(f"供股分析完成: {stock_code}")
-            return result
-                
-        except Exception as e:
-            logger.error(f"供股分析失败: {e}")
-            return {"error": f"分析过程中发生错误: {str(e)}"}
-
-    async def get_clickhouse_data(self, stock_code: str, announcement_date: str = None) -> Optional[Dict[str, Any]]:
-        """
-        从ClickHouse获取供股结构化数据
-        
-        Args:
-            stock_code: 股票代码
-            announcement_date: 公告日期(可选)
-            
-        Returns:
-            ClickHouse查询结果
-        """
-        try:
-            clickhouse_stock_code = to_clickhouse_format(stock_code)
-
-            if announcement_date:
-                query = f"""
-                SELECT *
-                FROM rights_issue 
-                WHERE stock_code = '{clickhouse_stock_code}' 
-                AND announcement_date = '{announcement_date}'
-                ORDER BY announcement_date DESC
-                LIMIT 1
-                """
-            else:
-                query = f"""
-                SELECT *
-                FROM rights_issue 
-                WHERE stock_code = '{clickhouse_stock_code}' 
-                AND announcement_date >= today() - 365
-                ORDER BY announcement_date DESC
-                LIMIT 1
-                """
-
-            result = await self.db_tool.execute_query(query)
-            
-            if result.success and result.data:
-                logger.info(f"ClickHouse查询成功，返回 {len(result.data)} 条记录")
-                return result.data[0]
-            else:
-                logger.warning(f"ClickHouse查询无结果: {stock_code}")
-            return None
-
-        except Exception as e:
-            logger.error(f"ClickHouse查询失败: {e}")
-            return None
-
-    async def search_related_documents(self, stock_code: str, company_name: str = None) -> List[Dict[str, Any]]:
-        """
-        搜索相关供股文档
-        
-        Args:
-            stock_code: 股票代码
-            company_name: 公司名称(可选)
-            
-        Returns:
-            相关文档列表
-        """
-        try:
-            logger.info(f"stock_code: {stock_code}")
-            milvus_stock_code = to_milvus_format(stock_code)
-            logger.info(f"milvus_stock_code: {milvus_stock_code}")
-
-            # 基础搜索查询
-            search_queries = [
-                f"{milvus_stock_code} 供股",
-                f"{stock_code} 供股",
-            ]
-
-            # 如果有公司名称，添加公司名称搜索
-            if company_name:
-                search_queries.extend([
-                    f"{company_name} 供股",
-                ])
-
-            all_documents = []
-            
-            for query in search_queries:
-                logger.info(f"执行文档搜索: {query}")
-                
-                documents = await self.search_tool.enhanced_search(
-                    query=query,
-                    stock_code=milvus_stock_code,
-                    document_types=["供股", "公告及通告","上市文件","有效接納及申請結果"],
-                    top_k=200,
-                    score_threshold=0.3
-                )
-                
-                all_documents.extend(documents)
-
-            # 去重并限制数量
-            unique_docs = {}
-            for doc in all_documents:
-                doc_id = f"{doc.metadata.get('doc_id', 'unknown')}_{doc.id}"
-                if doc_id not in unique_docs:
-                    unique_docs[doc_id] = {
-                        "content": doc.content[:8888],  # 限制内容长度
-                        "relevance_score": doc.relevance_score,
-                        "document_type": doc.metadata.get("document_type"),
-                        "source": doc.metadata.get("source")
-                    }
-
-            final_documents = list(unique_docs.values())[:100]  # 最多保留10个文档
-            
-            logger.info(f"文档搜索完成，获得 {len(final_documents)} 个相关文档")
-            return final_documents
-
-        except Exception as e:
-            logger.error(f"文档搜索失败: {e}")
-            return []
-
-    async def llm_analysis(self, structured_data: Dict[str, Any], documents: List[Dict[str, Any]]) -> str:
-        """
-        使用LLM进行供股分析
-        
-        Args:
-            structured_data: ClickHouse结构化数据
-            documents: 相关文档列表
-            
-        Returns:
-            LLM分析结果
-        """
-        try:
-            # 构建分析提示词
-            data_summary = self._format_structured_data(structured_data)
-            docs_summary = self._format_documents(documents)
-
-            prompt = f"""
-            你是一名港交所供股公告抽取专家。请在不编造的前提下，从 ClickHouse 基础数据与多份公告（可能为繁体）中，按“全流程模版”强制命中关键字段，并以纯文本输出（禁止使用 Markdown、禁止竖线表格、禁止代码围栏）。若某字段最终为“文档未提及”，必须在“缺失字段清单”中给出至少3组尝试过的关键词与失败原因（如：无结果公告/OCR缺页/标题不匹配/正则未命中）。
-
-            =====================
-            【输入】
-            - ClickHouse 结构化数据（基础事实）
-            {data_summary}
-            - 相关文档信息（可能为繁体，多份：初始公告/通函/供股章程/PAL/EAF/权证交易公告/接纳结果/配发上市等）
-            {docs_summary}
-
-            =====================
+             ====================
             【输出总规则】
             1) 纯文本，用“字段名：值”的 KV 形式与换行分段，不使用 Markdown/表格/代码块/竖线。
             2) 缺失值统一写“文档未提及”，不要输出短横线或空白。
@@ -455,8 +210,6 @@ class RightsIssueExpert(BaseExpertAgent):
             未认购占比：
             未认购处理方式：
             是否存在不合资格股东：
-            配售代理最后时限：
-            配售结果（配售股份数 承配人数量或名称 配售价是否等于认购价）：
             承销股份数（股）：
             承销费率：
             承销费金额（港元）：
@@ -474,69 +227,191 @@ class RightsIssueExpert(BaseExpertAgent):
             七、校验结论
             结论：通过 或 未通过
             原因：如未通过，请简述偏差与可能原因
-            """
+                
+                请始终保持：
+                - 基于数据的客观分析
+                - 专业的金融术语使用
+                - 清晰的结构化输出
+                - 准确的信息提取
+"""
 
-            messages = [
-                ChatMessage(role="system", content=self._system_prompt),
-                ChatMessage(role="user", content=prompt)
-            ]
+        logger.info(f"{self.name}初始化完成")
 
-            response = await self.llm_client.chat(messages, temperature=0.1, max_tokens=16386)
-            
-            logger.info("LLM分析完成")
-            return response.content
-
-        except Exception as e:
-            logger.error(f"LLM分析失败: {e}")
-            return f"LLM分析失败: {str(e)}"
-
-    def _format_structured_data(self, data: Dict[str, Any]) -> str:
-        """格式化结构化数据用于LLM分析"""
-        if not data:
-            return "无结构化数据"
-
-        key_fields = [
-            "stock_code", "company_name", "announcement_date",
-            "rights_price", "rights_price_premium_text","rights_price_premium","rights_ratio", "current_price","current_price_premium_text","current_price_premium",
-            "stock_adjustment","final_payment_date","result_announcement_date",
-            "ex_rights_date", "rights_trading_start", "rights_trading_end","allotment_date",
-            "underwriter", "status"
+    @property
+    def capabilities(self) -> List[AgentCapability]:
+        """返回模块化Agent的能力列表"""
+        return [
+            AgentCapability(
+                name="结构化数据查询", 
+                description="从ClickHouse查询供股基础结构化数据",
+                input_types=["stock_code", "announcement_date"], 
+                output_types=["structured_fields"]
+            ),
+            AgentCapability(
+                name="财务数据分析", 
+                description="使用LLM+向量搜索分析19个财务相关字段",
+                input_types=["stock_code", "structured_data"], 
+                output_types=["financial_fields"]
+            ),
+            AgentCapability(
+                name="流程结果分析", 
+                description="使用LLM+向量搜索分析15个流程结果字段",
+                input_types=["stock_code", "structured_data"], 
+                output_types=["process_fields"]
+            ),
+            AgentCapability(
+                name="综合汇总分析", 
+                description="整合所有数据生成最终的专业投资分析报告",
+                input_types=["structured_data", "financial_data", "process_data"], 
+                output_types=["final_report", "professional_analysis"]
+            )
         ]
 
-        formatted_lines = []
-        for field in key_fields:
-            if field in data and data[field]:
-                formatted_lines.append(f"- {field}: {data[field]}")
+    @property
+    def system_prompt(self) -> str:
+        """返回Agent的系统提示词"""
+        return self._system_prompt
 
-        return "\n".join(formatted_lines) if formatted_lines else "结构化数据字段为空"
+    async def process_task(self, task: AgentTask) -> Any:
+        """处理供股分析任务"""
+        try:
+            logger.info(f"供股专家开始处理任务: {task.title}")
 
-    def _format_documents(self, documents: List[Dict[str, Any]]) -> str:
-        """格式化文档信息用于LLM分析"""
-        if not documents:
-            return "无相关文档"
+            if "供股" in task.title or "rights_issue" in task.description:
+                input_data = task.input_data or {}
+                return await self.analyze_rights_issue(stock_code=input_data.get("stock_code"),
+                    company_name=input_data.get("company_name"), announcement_date=input_data.get("announcement_date"))
+            else:
+                return {"error": f"不支持的任务类型: {task.title}"}
 
-        doc_summaries = []
-        for i, doc in enumerate(documents[:200], 1):  # 最多使用5个文档
-            content = doc.get("content", "")[:6666]  # 限制长度
-            score = doc.get("relevance_score", 0)
-            doc_type = doc.get("document_type", "未知")
+        except Exception as e:
+            logger.error(f"供股分析任务处理失败: {e}")
+            return {"error": f"任务处理失败: {str(e)}"}
+
+    async def analyze_rights_issue(self, stock_code: str, company_name: str = None, announcement_date: str = None) -> \
+    Dict[str, Any]:
+        """
+        供股分析主方法 - 模块化版本
+        
+        使用4个能力模块进行协调式分析：
+        1. StructuredDataCapability - ClickHouse结构化数据查询
+        2. FinancialDataCapability - 财务数据LLM+向量搜索分析
+        3. ProcessResultCapability - 流程结果LLM+向量搜索分析  
+        4. SummaryCapability - 综合汇总分析
+        
+        Args:
+            stock_code: 股票代码
+            company_name: 公司名称(可选)
+            announcement_date: 公告日期(可选)
+                
+        Returns:
+            模块化分析结果
+        """
+        try:
+            logger.info(f"开始模块化供股分析: {stock_code}")
+
+            # 第1阶段: 获取ClickHouse结构化数据
+            logger.info(f"第1阶段: 执行结构化数据查询")
+            structured_result = await self.structured_data_capability.execute(
+                stock_code=stock_code, 
+                announcement_date=announcement_date
+            )
             
-            doc_summaries.append(f"文档{i} (相关度:{score:.3f}, 类型:{doc_type}): {content}")
+            if not structured_result.success:
+                return {"error": f"结构化数据查询失败: {structured_result.error_message}"}
+            
+            structured_data = structured_result.data.get('processed_fields', {})
+            logger.info(f"结构化数据查询完成，获得 {len(structured_data)} 个字段")
 
-        return "\n\n".join(doc_summaries)
+            # 第2阶段: 财务数据LLM+向量搜索分析  
+            logger.info(f"第2阶段: 执行财务数据分析")
+            financial_result = await self.financial_data_capability.execute(
+                stock_code=stock_code,
+                context_data={"structured_data": structured_data}
+            )
+
+            if not financial_result.success:
+                logger.warning(f"财务数据分析失败: {financial_result.error_message}")
+                financial_data = {}
+            else:
+                financial_data = financial_result.data.get('financial_fields', {})
+                logger.info(f"财务数据分析完成，获得 {len(financial_data)} 个字段")
+
+            # 第3阶段: 流程结果LLM+向量搜索分析
+            logger.info(f"第3阶段: 执行流程结果分析")
+            process_result = await self.process_result_capability.execute(
+                stock_code=stock_code,
+                context_data={"structured_data": structured_data}
+            )
+
+            if not process_result.success:
+                logger.warning(f"流程结果分析失败: {process_result.error_message}")
+                process_data = {}
+            else:
+                process_data = process_result.data.get('process_fields', {})
+                logger.info(f"流程结果分析完成，获得 {len(process_data)} 个字段")
+
+            # 第4阶段: 综合汇总分析
+            logger.info(f"第4阶段: 执行综合汇总分析")
+            summary_context = {
+                "structured_data": structured_data,
+                "financial_data": financial_data,
+                "process_data": process_data,
+                "structured_metadata": structured_result.metadata,
+                "financial_metadata": getattr(financial_result, 'metadata', {}),
+                "process_metadata": getattr(process_result, 'metadata', {})
+            }
+
+            summary_result = await self.summary_capability.execute(
+                stock_code=stock_code,
+                context_data=summary_context
+            )
+
+            if not summary_result.success:
+                logger.warning(f"综合汇总分析失败: {summary_result.error_message}")
+                final_report = {"error": "汇总分析失败"}
+            else:
+                final_report = summary_result.data.get('final_report', {})
+                logger.info(f"综合汇总分析完成")
+
+            # 构建最终结果
+            result = {
+                "analysis_summary": {
+                    "stock_code": stock_code,
+                    "company_name": structured_data.get("company_name", company_name),
+                    "analysis_time": datetime.now().isoformat(),
+                    "data_source": "4-Capability Modular Analysis",
+                    "capabilities_used": ["StructuredData", "FinancialData", "ProcessResult", "Summary"]
+                },
+                "structured_data": structured_data,
+                "financial_data": financial_data,
+                "process_data": process_data,
+                "final_report": final_report,
+                "capability_results": {
+                    "structured_success": structured_result.success,
+                    "financial_success": financial_result.success if financial_result else False,
+                    "process_success": process_result.success if process_result else False,
+                    "summary_success": summary_result.success if summary_result else False
+                }
+            }
+            logger.info(f"模块化供股分析完成: {stock_code}")
+            return result
+
+        except Exception as e:
+            logger.error(f"模块化供股分析失败: {e}")
+            return {"error": f"分析过程中发生错误: {str(e)}"}
 
     async def close(self):
-        """关闭Agent资源"""
+        """清理Agent资源"""
         try:
-            if hasattr(self.db_tool, 'close'):
-                await self.db_tool.close()
+            # 清理各能力模块资源
+            await self.structured_data_capability.close()
+            await self.financial_data_capability.close()
+            await self.process_result_capability.close()
+            await self.summary_capability.close()
 
-            if hasattr(self.search_tool, 'close'):
-                await self.search_tool.close()
+            await super().close()
+            logger.info("模块化供股专家Agent资源清理完成")
 
-            if hasattr(self.llm_client, 'close'):
-                await self.llm_client.close()
-
-            logger.info(f"{self.name}资源已释放")
         except Exception as e:
-            logger.error(f"关闭{self.name}资源失败: {e}")
+            logger.error(f"清理Agent资源失败: {e}")

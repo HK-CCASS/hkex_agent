@@ -12,7 +12,19 @@
 """
 
 import asyncio
+import logging
 import sys
+
+# 配置日志 - 确保INFO级别消息能够输出
+logging.basicConfig(level=logging.INFO, format='%(asctime)s - %(name)s - %(levelname)s - %(message)s')
+
+# 强制重新配置root logger以解决配置冲突问题
+root_logger = logging.getLogger()
+root_logger.setLevel(logging.INFO)
+if not root_logger.handlers:
+    handler = logging.StreamHandler()
+    handler.setFormatter(logging.Formatter('%(asctime)s - %(name)s - %(levelname)s - %(message)s'))
+    root_logger.addHandler(handler)
 
 # 添加项目路径
 sys.path.append('/Users/ericp/PycharmProjects/hkex_agent')
@@ -36,6 +48,7 @@ async def demo_simplified_agent():
         print("-" * 30)
 
         data = await agent.get_clickhouse_data(test_stock_code)
+
         if data:
             print("✅ 查询成功!")
             print(f"   公司名称: {data.get('company_name', 'N/A')}")
