@@ -513,10 +513,13 @@ class EnhancedVectorSearchTool:
             for i, result in enumerate(candidates):
                 content = result.content
                 if content and isinstance(content, str) and content.strip():
-                    # 清理内容：移除特殊字符，限制长度
-                    cleaned_content = content.strip()[:3000]  # 限制文档长度
-                    valid_documents.append(cleaned_content)
-                    valid_indices.append(i)
+                    # 增强文档清理：移除特殊字符，规范化文本
+                    cleaned_content = self._clean_document_for_rerank(content)
+                    if cleaned_content:
+                        valid_documents.append(cleaned_content)
+                        valid_indices.append(i)
+                    else:
+                        logger.warning(f"候选文档{i}清理后内容无效，跳过重排")
                 else:
                     logger.warning(f"候选文档{i}内容无效，跳过重排")
             
@@ -526,18 +529,28 @@ class EnhancedVectorSearchTool:
                     candidate.rerank_score = candidate.score
                 return candidates
             
-            # 限制重排文档数量，避免API超限
-            max_rerank_docs = 200  # 设置最大重排文档数
+            # 限制重排文档数量，避免API超限（降低限制提高稳定性）
+            max_rerank_docs = 50  # 降低最大重排文档数以提高稳定性
             if len(valid_documents) > max_rerank_docs:
                 logger.info(f"文档数量({len(valid_documents)})超过限制，只重排前{max_rerank_docs}个")
                 valid_documents = valid_documents[:max_rerank_docs]
                 valid_indices = valid_indices[:max_rerank_docs]
             
-            # 调用重排API
+            # 调用重排API（增强参数验证）
+            clean_query = self._clean_query_for_rerank(query)
+            if not clean_query:
+                logger.warning("查询清理后无效，跳过重排")
+                for candidate in candidates:
+                    candidate.rerank_score = candidate.score
+                return candidates
+            
+            # 限制top_k参数，避免API错误
+            effective_top_k = min(len(valid_documents), 100)  # 限制最大返回数量
+            
             rerank_results = await self.rerank_client.rerank_documents(
-                query=query.strip(), 
+                query=clean_query, 
                 documents=valid_documents,
-                top_k=len(valid_documents)  # 重排全部有效文档
+                top_k=effective_top_k
             )
             
             # 创建重排分数映射
@@ -564,6 +577,97 @@ class EnhancedVectorSearchTool:
             for candidate in candidates:
                 candidate.rerank_score = candidate.score
             return candidates
+    
+    def _clean_document_for_rerank(self, content: str) -> str:
+        """
+        清理文档内容以适配重排API
+        
+        Args:
+            content: 原始文档内容
+            
+        Returns:
+            清理后的文档内容
+        """
+        if not content or not isinstance(content, str):
+            return ""
+        
+        try:
+            # 1. 基础清理
+            cleaned = content.strip()
+            
+            # 2. 移除控制字符（但保留换行符和制表符）
+            import re
+            cleaned = re.sub(r'[\x00-\x08\x0b\x0c\x0e-\x1f\x7f-\x9f]', '', cleaned)
+            
+            # 3. 规范化空白字符
+            cleaned = re.sub(r'\s+', ' ', cleaned)
+            
+            # 4. 限制文档长度（重排API通常有长度限制）
+            max_length = 2000  # 降低长度限制
+            if len(cleaned) > max_length:
+                # 智能截断：尽量在句号处截断
+                truncated = cleaned[:max_length]
+                last_period = truncated.rfind('。')
+                if last_period > max_length * 0.7:  # 如果句号位置合理
+                    cleaned = truncated[:last_period + 1]
+                else:
+                    cleaned = truncated
+            
+            # 5. 验证最终内容
+            if len(cleaned.strip()) < 10:  # 内容太短
+                logger.debug(f"文档清理后内容太短: {len(cleaned.strip())}字符")
+                return ""
+                
+            # 6. 检查是否包含有效的中文或英文内容
+            if not re.search(r'[\u4e00-\u9fff\w]', cleaned):
+                logger.debug("文档清理后无有效文本内容")
+                return ""
+            
+            return cleaned
+            
+        except Exception as e:
+            logger.warning(f"文档清理失败: {e}")
+            return ""
+    
+    def _clean_query_for_rerank(self, query: str) -> str:
+        """
+        清理查询字符串以适配重排API
+        
+        Args:
+            query: 原始查询字符串
+            
+        Returns:
+            清理后的查询字符串
+        """
+        if not query or not isinstance(query, str):
+            return ""
+        
+        try:
+            # 1. 基础清理
+            cleaned = query.strip()
+            
+            # 2. 移除控制字符
+            import re
+            cleaned = re.sub(r'[\x00-\x08\x0b\x0c\x0e-\x1f\x7f-\x9f]', '', cleaned)
+            
+            # 3. 规范化空白字符
+            cleaned = re.sub(r'\s+', ' ', cleaned)
+            
+            # 4. 限制查询长度
+            max_query_length = 500
+            if len(cleaned) > max_query_length:
+                cleaned = cleaned[:max_query_length].strip()
+            
+            # 5. 验证查询有效性
+            if len(cleaned.strip()) < 2:
+                logger.debug(f"查询清理后太短: '{cleaned}'")
+                return ""
+            
+            return cleaned
+            
+        except Exception as e:
+            logger.warning(f"查询清理失败: {e}")
+            return ""
 
     def _apply_score_fusion(self, results: List[EnhancedSearchResult]) -> List[EnhancedSearchResult]:
         """

@@ -82,8 +82,8 @@ class UnderwritingExtractor(BaseFieldExtractor):
 """
     
     def _load_recall_query(self) -> str:
-        """加载承销信息召回查询关键词"""
-        return "承销 包销 费率 佣金 股份数 金额 港元 underwriting"
+        """加载承销信息召回查询关键词（增强版）"""
+        return "承销 包销 费率 佣金 股份数 金额 港元 underwriting 承销商 包销商 承销费 包销费 承销安排 承销协议 承销服务"
     
     def _validate_specific_field(self, field_name: str, field_value: str) -> str:
         """承销信息字段的特定验证"""

@@ -348,6 +348,19 @@ class SiliconFlowEmbeddingClient:
                     wait_time = min(2 ** attempt, 60)
                     logger.warning(f"重排API遇到速率限制，等待 {wait_time} 秒后重试...")
                     await asyncio.sleep(wait_time)
+                elif e.response.status_code == 400:  # 参数错误
+                    error_msg = e.response.text
+                    logger.error(f"重排API参数错误 400: {error_msg}")
+                    # 对于400错误，尝试简化参数后重试一次
+                    if attempt == 0 and len(documents) > 10:
+                        logger.info("尝试减少文档数量后重试...")
+                        documents = documents[:10]  # 减少文档数量
+                        payload["documents"] = documents
+                        continue
+                    else:
+                        # 400错误无法通过重试解决，直接返回空结果
+                        logger.warning("重排API参数错误，返回空结果")
+                        return []
                 elif e.response.status_code >= 500:  # 服务器错误
                     wait_time = min(2 ** attempt, 30)
                     logger.warning(f"重排API服务器错误 {e.response.status_code}，等待 {wait_time} 秒后重试...")

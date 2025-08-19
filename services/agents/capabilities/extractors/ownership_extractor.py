@@ -79,8 +79,8 @@ class OwnershipExtractor(BaseFieldExtractor):
 """
     
     def _load_recall_query(self) -> str:
-        """加载股权结构召回查询关键词"""
-        return "CCASS 控股股东 公众持股 机构投资者 持股比例 股东结构 中央结算"
+        """加载股权结构召回查询关键词（增强版）"""
+        return "CCASS 控股股东 公众持股 机构投资者 持股比例 股东结构 中央结算 股东 持股 公众股东 机构 投资者 大股东 控制权 股份持有"
     
     def _validate_specific_field(self, field_name: str, field_value: str) -> str:
         """股权结构字段的特定验证"""

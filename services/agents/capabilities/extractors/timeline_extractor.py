@@ -83,8 +83,8 @@ class TimelineExtractor(BaseFieldExtractor):
 """
     
     def _load_recall_query(self) -> str:
-        """加载时间节点召回查询关键词"""
-        return "董事会 股东大会 批准 决议 寄发 登记日 时间表 预期时间 重要日期"
+        """加载时间节点召回查询关键词（增强版）"""
+        return "董事会 股东大会 批准 决议 寄发 登记日 时间表 预期时间 重要日期 批准日期 决议日期 寄发日期 招股章程 权证 股证 时间安排 日程"
     
     def _validate_specific_field(self, field_name: str, field_value: str) -> str:
         """时间节点字段的特定验证"""
