@@ -396,7 +396,7 @@ class FieldCategoryExtractor:
 
             if not basic_result.success:
                 logger.error(f"基础信息提取失败：{basic_result.error_message}")
-                return {"error": "基础信息提取失败，无法继续后续分析", "details": basic_result.error_message}
+                return {"success": False, "error": "基础信息提取失败，无法继续后续分析", "details": basic_result.error_message}
 
             basic_context = basic_result.extracted_fields
             logger.info(f"基础信息提取完成：{basic_result.fields_count}个字段")
@@ -434,7 +434,7 @@ class FieldCategoryExtractor:
             extraction_time = (end_time - start_time).total_seconds()
 
             # 生成最终结果
-            final_result = {'extraction_status': 'completed', 'extracted_fields': aggregated_result['fields'],
+            final_result = {'success': True, 'extraction_status': 'completed', 'extracted_fields': aggregated_result['fields'],
                             'extraction_statistics': {'total_fields': 56, 'successful_fields': len(
                                 [v for v in aggregated_result['fields'].values() if v != "文档未提及"]),
                                                       'completeness_rate': quality_report.completeness_rate,
@@ -458,7 +458,7 @@ class FieldCategoryExtractor:
 
         except Exception as e:
             logger.error(f"字段分类提取失败: {e}")
-            return {"error": f"字段分类提取过程中发生错误: {str(e)}", "extraction_status": "failed"}
+            return {"success": False, "error": f"字段分类提取过程中发生错误: {str(e)}", "extraction_status": "failed"}
 
     async def _extract_basic_info(self, stock_code: str) -> FieldExtractionResult:
         """提取基础信息组（第1组）"""
@@ -482,30 +482,50 @@ class FieldCategoryExtractor:
 
     async def _extract_parallel_groups(self, stock_code: str, basic_context: Dict[str, Any]) -> Dict[
         str, FieldExtractionResult]:
-        """并行执行8个专业组的LLM提取"""
+        """分阶段执行专业组的LLM提取"""
 
-        # 定义8个专业组的提取任务
-        parallel_tasks = []
-        group_names = ['stock_structure', 'financial_data', 'fund_usage', 'ownership', 'timeline', 'rights_issue_result',
-                       'underwriting']
-
-        for group_name in group_names:
+        # 第一批：可以完全并行的6个组
+        first_batch_groups = ['stock_structure', 'financial_data', 'fund_usage', 'ownership', 'timeline', 'underwriting']
+        
+        # 第一批并行执行
+        logger.info(f"并行执行第一批6个专业组：{', '.join(first_batch_groups)}")
+        first_batch_tasks = []
+        for group_name in first_batch_groups:
             task = self._extract_single_group(group_name, stock_code, basic_context)
-            parallel_tasks.append((group_name, task))
+            first_batch_tasks.append((group_name, task))
 
-        # 并行执行所有任务
-        parallel_results = await asyncio.gather(*[task for _, task in parallel_tasks], return_exceptions=True)
+        first_batch_results = await asyncio.gather(*[task for _, task in first_batch_tasks], return_exceptions=True)
 
-        # 整理结果
+        # 整理第一批结果
         results = {}
-        for i, (group_name, _) in enumerate(parallel_tasks):
-            result = parallel_results[i]
+        stock_structure_data = {}
+        
+        for i, (group_name, _) in enumerate(first_batch_tasks):
+            result = first_batch_results[i]
             if isinstance(result, Exception):
                 logger.error(f"{group_name}组提取异常: {result}")
                 results[group_name] = FieldExtractionResult(success=False, extractor_name=group_name,
                                                             error_message=str(result))
             else:
                 results[group_name] = result
+                # 保存股本结构数据用于供股结果计算
+                if group_name == 'stock_structure' and result.success:
+                    stock_structure_data = result.extracted_fields
+
+        # 第二批：需要股本结构数据的供股结果组
+        logger.info("执行供股结果组（依赖股本结构数据）")
+        enhanced_context = basic_context.copy()
+        enhanced_context['stock_structure'] = stock_structure_data
+        
+        rights_result_task = self._extract_single_group('rights_issue_result', stock_code, enhanced_context)
+        rights_result = await rights_result_task
+        
+        if isinstance(rights_result, Exception):
+            logger.error(f"rights_issue_result组提取异常: {rights_result}")
+            results['rights_issue_result'] = FieldExtractionResult(success=False, extractor_name='rights_issue_result',
+                                                                  error_message=str(rights_result))
+        else:
+            results['rights_issue_result'] = rights_result
 
         return results
 
@@ -534,10 +554,14 @@ class FieldCategoryExtractor:
                 search_strategy = "多路径搜索" if self.enable_multipath_search else "标准增强搜索"
                 logger.info(f"使用真实提取器处理{group_name}组（{search_strategy}）")
                 
-                # 为供股结果提取器传递基础信息用于计算
-                if group_name == 'rights_issue_result' and basic_context:
-                    context_with_basic_info = {'basic_info': basic_context}
-                    result = await extractor_instance.extract(stock_code, context_with_basic_info)
+                # 为供股结果提取器传递完整上下文用于计算
+                if group_name == 'rights_issue_result':
+                    # 构建包含基础信息和股本结构的完整上下文
+                    full_context = {
+                        'basic_info': {k: v for k, v in basic_context.items() if k not in ['stock_structure']},
+                        'stock_structure': basic_context.get('stock_structure', {})
+                    }
+                    result = await extractor_instance.extract(stock_code, full_context)
                 else:
                     result = await extractor_instance.extract(stock_code, basic_context)
                 return result

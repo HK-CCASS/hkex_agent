@@ -94,8 +94,10 @@ class RightsIssueResultExtractor(BaseFieldExtractor):
             result = await super().extract(stock_code, context)
             
             # 如果提取成功，尝试计算未认购数据
-            if result.success and context and 'basic_info' in context:
-                result = self._calculate_unsubscribed_data(result, context['basic_info'])
+            if result.success and context:
+                basic_info = context.get('basic_info', {})
+                stock_structure = context.get('stock_structure', {})
+                result = self._calculate_unsubscribed_data(result, basic_info, stock_structure)
             
             return result
             
@@ -110,13 +112,14 @@ class RightsIssueResultExtractor(BaseFieldExtractor):
                 error_message=str(e)
             )
     
-    def _calculate_unsubscribed_data(self, result: 'FieldExtractionResult', basic_info: dict) -> 'FieldExtractionResult':
+    def _calculate_unsubscribed_data(self, result: 'FieldExtractionResult', basic_info: dict, stock_structure: dict) -> 'FieldExtractionResult':
         """
-        基于基础信息和接纳结果计算未认购数据
+        基于基础信息、股本结构和接纳结果计算未认购数据
         
         Args:
             result: 原始提取结果
             basic_info: 基础信息字典
+            stock_structure: 股本结构字典
             
         Returns:
             包含计算字段的更新结果
@@ -124,10 +127,10 @@ class RightsIssueResultExtractor(BaseFieldExtractor):
         try:
             extracted_fields = result.extracted_fields.copy()
             
-            # 从基础信息获取供股总股份数
-            total_shares_str = basic_info.get('供股股份数量（股）', '')
+            # 优先从股本结构获取供股总股份数，其次从基础信息获取
+            total_shares_str = stock_structure.get('供股股份数量（股）', '') or basic_info.get('供股股份数量（股）', '')
             if not total_shares_str or total_shares_str == '-':
-                self.logger.warning("基础信息中未找到供股总股份数，无法计算未认购数据")
+                self.logger.warning("基础信息和股本结构中均未找到供股总股份数，无法计算未认购数据")
                 return result
             
             # 解析总股份数（移除逗号和单位）
@@ -164,9 +167,9 @@ class RightsIssueResultExtractor(BaseFieldExtractor):
                 success=result.success,
                 extractor_name=result.extractor_name,
                 extracted_fields=extracted_fields,
-                confidence_score=result.confidence_score,
-                processing_time=result.processing_time,
-                error_message=result.error_message
+                fields_count=len(extracted_fields),
+                error_message=result.error_message,
+                metadata=result.metadata
             )
             
         except Exception as e:
