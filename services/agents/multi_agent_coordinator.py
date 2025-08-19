@@ -40,7 +40,7 @@ from .base_agent import TaskPriority
 from .consolidation_expert import ConsolidationExpert
 from .market_expert import MarketExpert
 from .placement_expert import PlacementExpert
-from .rights_issue_expert import RightsIssueExpert
+from .rights_issue_expert_v2 import RightsIssueExpertV2
 from .summary_expert import SummaryExpert
 
 logger = logging.getLogger(__name__)
@@ -126,7 +126,7 @@ class MultiAgentCoordinator:
         6. 尝试初始化专家知识库
         
         专家代理类型：
-        - RightsIssueExpert: 供股分析专家
+        - RightsIssueExpertV2: 供股分析专家V2（基于8个专门提取器）
         - PlacementExpert: 配股分析专家
         - ConsolidationExpert: 合股分析专家
         - MarketExpert: 市场环境分析专家
@@ -146,11 +146,11 @@ class MultiAgentCoordinator:
         try:
             logger.info("正在初始化专家Agent...")
 
-            # 创建并注册供股专家
-            rights_expert = RightsIssueExpert()
+            # 创建并注册供股专家V2
+            rights_expert = RightsIssueExpertV2()
             self.experts['rights_issue'] = rights_expert
             self.manager.register_agent(rights_expert)
-            logger.info("✅ 供股专家已注册")
+            logger.info("✅ 供股专家V2已注册")
 
             # 创建并注册配股专家
             placement_expert = PlacementExpert()
@@ -781,9 +781,9 @@ class MultiAgentCoordinator:
 
     async def _analyze_rights_issue(self, stock_code: str, company_name: str = None, event_date: str = None,
                                     additional_data: Dict[str, Any] = None) -> Dict[str, Any]:
-        """分析供股事件"""
+        """分析供股事件 - 使用V2架构"""
         expert = self.experts['rights_issue']
-        return await expert.analyze_rights_issue(stock_code, company_name, announcement_date=event_date)
+        return await expert.analyze_rights_issue_v2(stock_code, company_name, announcement_date=event_date)
 
     async def _analyze_placement(self, stock_code: str, company_name: str = None, event_date: str = None,
                                  additional_data: Dict[str, Any] = None) -> Dict[str, Any]:
