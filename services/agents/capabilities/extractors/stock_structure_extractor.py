@@ -79,8 +79,8 @@ class StockStructureExtractor(BaseFieldExtractor):
 """
     
     def _load_recall_query(self) -> str:
-        """加载股本结构召回查询关键词"""
-        return "供股 股本 股份数量 已发行股份 每手股数 发行 总股本 股本结构"
+        """加载股本结构召回查询关键词（增强版）"""
+        return "供股 股本 股份数量 已发行股份 每手股数 发行 总股本 股本结构 股份 发行股份 已发行 新股 供股股份 每手 买卖单位 交易单位"
     
     def _validate_specific_field(self, field_name: str, field_value: str) -> str:
         """股本结构字段的特定验证"""

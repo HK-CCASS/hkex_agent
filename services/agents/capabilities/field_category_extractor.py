@@ -136,8 +136,14 @@ class BaseFieldExtractor(ABC):
             if context and context.get('company_name'):
                 search_query += f" {context['company_name']}"
 
-            # 执行向量搜索
-            results = await self.vector_search.enhanced_search(query=search_query, stock_code=stock_code, top_k=20)
+            # 执行向量搜索（启用重排优化，降低候选数量提高稳定性）
+            results = await self.vector_search.enhanced_search_with_rerank(
+                query=search_query, 
+                stock_code=stock_code, 
+                top_k=15,  # 降低返回数量
+                enable_rerank=True,  # 启用Qwen/Qwen3-Reranker-8B重排
+                candidate_limit=30   # 降低候选文档数量以提升稳定性
+            )
 
             # 转换搜索结果
             return self._convert_search_results(results)
