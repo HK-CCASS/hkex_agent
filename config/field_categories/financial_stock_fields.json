@@ -1,0 +1,349 @@
+{
+  "category_name": "financial_stock",
+  "category_description": "财务与股本字段分类 - 供股相关的财务数据和股本结构信息",
+  "total_fields": 20,
+  "field_groups": {
+    "stock_structure": {
+      "group_name": "股本结构",
+      "description": "供股前后的股本数量、比例和结构变化",
+      "fields": [
+        "供股前股本数量",
+        "供股后股本数量", 
+        "供股股份数量",
+        "供股比例",
+        "改前每手股数",
+        "改后每手股数"
+      ]
+    },
+    "financial_data": {
+      "group_name": "财务数据",
+      "description": "净资产、募资金额和相关财务指标",
+      "fields": [
+        "供股前每股净资产",
+        "供股后每股净资产",
+        "每股净资产摊薄额",
+        "募资总额",
+        "募资净额",
+        "发行费用"
+      ]
+    },
+    "fund_usage": {
+      "group_name": "资金用途",
+      "description": "募集资金的具体用途和投资方向",
+      "fields": [
+        "资金用途",
+        "投资方向",
+        "偿还债务金额",
+        "营运资金比例"
+      ]
+    },
+    "ownership_structure": {
+      "group_name": "股权结构", 
+      "description": "股东持股结构和参与情况",
+      "fields": [
+        "CCASS持股占比",
+        "控股股东参与比例",
+        "公众持股量",
+        "机构投资者占比"
+      ]
+    }
+  },
+  "field_definitions": {
+    "供股前股本数量": {
+      "field_type": "number",
+      "unit": "股",
+      "validation_rules": {
+        "type": "number",
+        "required_unit": "股",
+        "min_value": 0
+      },
+      "aliases": ["供股前总股本", "供股前已发行股份数"],
+      "extraction_keywords": ["供股前", "股本", "已发行股份"],
+      "description": "供股实施前的公司已发行股份总数",
+      "example_values": ["1,000,000,000股", "10亿股"]
+    },
+    "供股后股本数量": {
+      "field_type": "number", 
+      "unit": "股",
+      "validation_rules": {
+        "type": "number",
+        "required_unit": "股",
+        "min_value": 0
+      },
+      "aliases": ["供股后总股本", "供股后已发行股份数"],
+      "extraction_keywords": ["供股后", "股本", "发行股份"],
+      "description": "供股完成后的公司已发行股份总数",
+      "example_values": ["1,500,000,000股", "15亿股"]
+    },
+    "供股股份数量": {
+      "field_type": "number",
+      "unit": "股", 
+      "validation_rules": {
+        "type": "number",
+        "required_unit": "股",
+        "min_value": 0
+      },
+      "aliases": ["新发行股份数", "供股新股数量"],
+      "extraction_keywords": ["供股股份", "新发行", "新股"],
+      "description": "本次供股计划发行的新股份数量",
+      "example_values": ["500,000,000股", "5亿股"]
+    },
+    "供股比例": {
+      "field_type": "ratio",
+      "unit": "",
+      "validation_rules": {
+        "type": "ratio", 
+        "pattern": "^\\d+供\\d+$|^每\\d+股供\\d+股$"
+      },
+      "aliases": ["供股比率", "认购比例"],
+      "extraction_keywords": ["供股比例", "认购比例", "每", "供"],
+      "description": "供股的比例安排，如1供2表示每持有1股可认购2股新股",
+      "example_values": ["1供2", "每2股供1股", "2:1"]
+    },
+    "改前每手股数": {
+      "field_type": "number",
+      "unit": "股",
+      "validation_rules": {
+        "type": "number",
+        "required_unit": "股",
+        "min_value": 1
+      },
+      "aliases": ["供股前每手股数", "原每手股数"],
+      "extraction_keywords": ["改前", "每手", "原每手"],
+      "description": "供股前的每手股数",
+      "example_values": ["1000股", "500股"]
+    },
+    "改后每手股数": {
+      "field_type": "number", 
+      "unit": "股",
+      "validation_rules": {
+        "type": "number",
+        "required_unit": "股", 
+        "min_value": 1
+      },
+      "aliases": ["供股后每手股数", "新每手股数"],
+      "extraction_keywords": ["改后", "每手", "新每手"],
+      "description": "供股后的每手股数",
+      "example_values": ["2000股", "1000股"]
+    },
+    "供股前每股净资产": {
+      "field_type": "currency",
+      "unit": "港元",
+      "validation_rules": {
+        "type": "currency",
+        "required_unit": "港元",
+        "min_value": 0
+      },
+      "aliases": ["供股前每股净值", "供股前NAV"],
+      "extraction_keywords": ["供股前", "每股净资产", "每股净值"],
+      "description": "供股实施前的每股净资产价值",
+      "example_values": ["2.50港元", "HK$2.50"]
+    },
+    "供股后每股净资产": {
+      "field_type": "currency",
+      "unit": "港元", 
+      "validation_rules": {
+        "type": "currency",
+        "required_unit": "港元",
+        "min_value": 0
+      },
+      "aliases": ["供股后每股净值", "供股后NAV"],
+      "extraction_keywords": ["供股后", "每股净资产", "每股净值"],
+      "description": "供股完成后的每股净资产价值",
+      "example_values": ["2.20港元", "HK$2.20"]
+    },
+    "每股净资产摊薄额": {
+      "field_type": "currency",
+      "unit": "港元",
+      "validation_rules": {
+        "type": "currency", 
+        "required_unit": "港元",
+        "min_value": 0
+      },
+      "aliases": ["净资产摊薄", "每股摊薄额"],
+      "extraction_keywords": ["摊薄", "净资产摊薄", "摊薄额"],
+      "description": "供股导致的每股净资产摊薄金额",
+      "example_values": ["0.30港元", "HK$0.30"]
+    },
+    "募资总额": {
+      "field_type": "currency",
+      "unit": "港元",
+      "validation_rules": {
+        "type": "currency",
+        "required_unit": "港元",
+        "min_value": 0
+      },
+      "aliases": ["筹资总额", "发行总额", "认购总额"],
+      "extraction_keywords": ["募资总额", "筹资", "发行总额"],
+      "description": "本次供股的募资总金额",
+      "example_values": ["1,000,000,000港元", "10亿港元"]
+    },
+    "募资净额": {
+      "field_type": "currency",
+      "unit": "港元",
+      "validation_rules": {
+        "type": "currency",
+        "required_unit": "港元", 
+        "min_value": 0
+      },
+      "aliases": ["净筹资额", "净募集金额"],
+      "extraction_keywords": ["募资净额", "净筹资", "净募集"],
+      "description": "扣除发行费用后的净募资金额",
+      "example_values": ["950,000,000港元", "9.5亿港元"]
+    },
+    "发行费用": {
+      "field_type": "currency",
+      "unit": "港元",
+      "validation_rules": {
+        "type": "currency",
+        "required_unit": "港元",
+        "min_value": 0
+      },
+      "aliases": ["发行成本", "承销费用"],
+      "extraction_keywords": ["发行费用", "发行成本", "承销费"],
+      "description": "供股发行过程中的总费用",
+      "example_values": ["50,000,000港元", "5000万港元"]
+    },
+    "资金用途": {
+      "field_type": "text",
+      "unit": "",
+      "validation_rules": {
+        "type": "text",
+        "max_length": 500
+      },
+      "aliases": ["募集资金用途", "资金运用"],
+      "extraction_keywords": ["资金用途", "募集资金", "资金运用"],
+      "description": "募集资金的具体用途说明",
+      "example_values": ["用于业务扩展和营运资金", "偿还银行贷款"]
+    },
+    "投资方向": {
+      "field_type": "text",
+      "unit": "",
+      "validation_rules": {
+        "type": "text",
+        "max_length": 300
+      },
+      "aliases": ["投资领域", "业务方向"],
+      "extraction_keywords": ["投资方向", "投资领域", "业务发展"],
+      "description": "募集资金的主要投资方向",
+      "example_values": ["技术研发", "市场扩张", "新产品开发"]
+    },
+    "偿还债务金额": {
+      "field_type": "currency",
+      "unit": "港元",
+      "validation_rules": {
+        "type": "currency",
+        "required_unit": "港元",
+        "min_value": 0
+      },
+      "aliases": ["还债金额", "债务偿还"],
+      "extraction_keywords": ["偿还债务", "还债", "债务"],
+      "description": "用于偿还债务的资金金额",
+      "example_values": ["200,000,000港元", "2亿港元"]
+    },
+    "营运资金比例": {
+      "field_type": "percentage",
+      "unit": "%",
+      "validation_rules": {
+        "type": "percentage",
+        "min_value": 0,
+        "max_value": 100
+      },
+      "aliases": ["营运资金占比", "流动资金比例"],
+      "extraction_keywords": ["营运资金", "流动资金", "比例"],
+      "description": "用作营运资金的资金比例",
+      "example_values": ["30%", "30.5%"]
+    },
+    "CCASS持股占比": {
+      "field_type": "percentage",
+      "unit": "%",
+      "validation_rules": {
+        "type": "percentage",
+        "min_value": 0,
+        "max_value": 100
+      },
+      "aliases": ["CCASS持股比例", "中央结算持股"],
+      "extraction_keywords": ["CCASS", "持股占比", "中央结算"],
+      "description": "CCASS系统内的持股比例",
+      "example_values": ["75.2%", "80%"]
+    },
+    "控股股东参与比例": {
+      "field_type": "percentage",
+      "unit": "%",
+      "validation_rules": {
+        "type": "percentage", 
+        "min_value": 0,
+        "max_value": 100
+      },
+      "aliases": ["大股东参与率", "控股股东认购比例"],
+      "extraction_keywords": ["控股股东", "参与", "认购比例"],
+      "description": "控股股东参与供股的比例",
+      "example_values": ["100%", "85.5%"]
+    },
+    "公众持股量": {
+      "field_type": "percentage",
+      "unit": "%",
+      "validation_rules": {
+        "type": "percentage",
+        "min_value": 0,
+        "max_value": 100
+      },
+      "aliases": ["公众持股比例", "自由流通量"],
+      "extraction_keywords": ["公众持股", "自由流通", "公众股东"],
+      "description": "公众股东持有的股份比例",
+      "example_values": ["25%", "30.8%"]
+    },
+    "机构投资者占比": {
+      "field_type": "percentage",
+      "unit": "%", 
+      "validation_rules": {
+        "type": "percentage",
+        "min_value": 0,
+        "max_value": 100
+      },
+      "aliases": ["机构持股比例", "机构投资者比例"],
+      "extraction_keywords": ["机构投资者", "机构持股", "机构"],
+      "description": "机构投资者持有的股份比例",
+      "example_values": ["15%", "20.3%"]
+    }
+  },
+  "extraction_templates": {
+    "stock_structure": {
+      "system_prompt": "你是专业的股本结构分析专家，专门提取供股相关的股本数量和结构变化信息。",
+      "user_prompt": "请从文档中提取股本结构相关字段：{target_fields}。注意区分供股前后的数量变化。",
+      "recall_query": "供股 股本 股份数量 每手股数 发行 总股本"
+    },
+    "financial_data": {
+      "system_prompt": "你是专业的财务数据分析专家，专门提取供股相关的财务指标和净资产信息。",
+      "user_prompt": "请从文档中提取财务数据相关字段：{target_fields}。注意货币单位和数值精度。",
+      "recall_query": "每股净资产 募资 发行费用 摊薄 净额 港元"
+    },
+    "fund_usage": {
+      "system_prompt": "你是专业的资金用途分析专家，专门提取募集资金的用途和投资方向信息。",
+      "user_prompt": "请从文档中提取资金用途相关字段：{target_fields}。注意详细的用途描述。",
+      "recall_query": "资金用途 投资方向 偿还债务 营运资金 业务发展"
+    },
+    "ownership_structure": {
+      "system_prompt": "你是专业的股权结构分析专家，专门提取股东持股和参与情况信息。", 
+      "user_prompt": "请从文档中提取股权结构相关字段：{target_fields}。注意百分比格式。",
+      "recall_query": "CCASS 控股股东 公众持股 机构投资者 持股比例"
+    }
+  },
+  "validation_config": {
+    "currency_units": ["港元", "HKD", "HK$", "元"],
+    "percentage_suffix": ["%", "％"],
+    "number_units": ["股", "份", "手"],
+    "date_formats": ["YYYY-MM-DD", "YYYY年MM月DD日"],
+    "ratio_patterns": ["\\d+供\\d+", "每\\d+股供\\d+股", "\\d+:\\d+"]
+  },
+  "metadata": {
+    "version": "1.0.0",
+    "created_date": "2025-08-19",
+    "last_updated": "2025-08-19",
+    "total_fields": 20,
+    "field_groups_count": 4,
+    "supported_languages": ["zh-CN"],
+    "data_sources": ["供股文件", "招股章程", "公告"],
+    "extraction_accuracy_target": 0.95
+  }
+}

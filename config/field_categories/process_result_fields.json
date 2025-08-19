@@ -1,0 +1,284 @@
+{
+  "category_name": "process_result",
+  "category_description": "流程与结果字段分类 - 供股流程节点、时间安排和结果统计",
+  "total_fields": 15,
+  "field_groups": {
+    "timeline_process": {
+      "group_name": "时间节点",
+      "description": "供股流程中的关键时间节点和批准日期",
+      "fields": [
+        "董事会批准日期",
+        "股东大会批准日期", 
+        "招股章程寄发日期",
+        "权证/股证寄发日期",
+        "股权登记日"
+      ]
+    },
+    "acceptance_results": {
+      "group_name": "接纳结果",
+      "description": "供股的接纳情况和认购结果统计",
+      "fields": [
+        "有效接纳份数",
+        "有效接纳股份数（股）",
+        "有效接纳占比",
+        "超额认购倍数"
+      ]
+    },
+    "unsubscribed_handling": {
+      "group_name": "未认购处理",
+      "description": "未认购股份的数量和处理安排",
+      "fields": [
+        "未获认购股份数（股）",
+        "未认购占比",
+        "未认购处理方式"
+      ]
+    },
+    "underwriting_info": {
+      "group_name": "承销信息",
+      "description": "承销安排、费率和相关信息",
+      "fields": [
+        "承销股份数（股）",
+        "承销费率",
+        "承销费金额（港元）"
+      ]
+    }
+  },
+  "field_definitions": {
+    "董事会批准日期": {
+      "field_type": "date",
+      "unit": "",
+      "validation_rules": {
+        "type": "date",
+        "format": "YYYY-MM-DD",
+        "required": true
+      },
+      "aliases": ["董事会决议日期", "董事会通过日期"],
+      "extraction_keywords": ["董事会", "批准", "决议", "通过"],
+      "description": "董事会批准供股方案的日期",
+      "example_values": ["2025-01-15", "2025年1月15日"]
+    },
+    "股东大会批准日期": {
+      "field_type": "date",
+      "unit": "",
+      "validation_rules": {
+        "type": "date",
+        "format": "YYYY-MM-DD",
+        "required": true
+      },
+      "aliases": ["股东大会决议日期", "股东大会通过日期"],
+      "extraction_keywords": ["股东大会", "批准", "决议", "通过"],
+      "description": "股东大会批准供股方案的日期",
+      "example_values": ["2025-02-20", "2025年2月20日"]
+    },
+    "招股章程寄发日期": {
+      "field_type": "date",
+      "unit": "",
+      "validation_rules": {
+        "type": "date",
+        "format": "YYYY-MM-DD"
+      },
+      "aliases": ["章程寄发日", "招股书寄发日期"],
+      "extraction_keywords": ["招股章程", "寄发", "章程", "寄出"],
+      "description": "向股东寄发招股章程的日期",
+      "example_values": ["2025-03-01", "2025年3月1日"]
+    },
+    "权证/股证寄发日期": {
+      "field_type": "date",
+      "unit": "",
+      "validation_rules": {
+        "type": "date",
+        "format": "YYYY-MM-DD"
+      },
+      "aliases": ["权证寄发日期", "股证寄发日期", "供股权证寄发日"],
+      "extraction_keywords": ["权证", "股证", "寄发", "寄出"],
+      "description": "向股东寄发供股权证的日期",
+      "example_values": ["2025-03-05", "2025年3月5日"]
+    },
+    "股权登记日": {
+      "field_type": "date", 
+      "unit": "",
+      "validation_rules": {
+        "type": "date",
+        "format": "YYYY-MM-DD",
+        "required": true
+      },
+      "aliases": ["登记日期", "记录日期"],
+      "extraction_keywords": ["股权登记", "登记日", "记录日"],
+      "description": "确定有权参与供股的股东的股权登记日",
+      "example_values": ["2025-02-28", "2025年2月28日"]
+    },
+    "有效接纳份数": {
+      "field_type": "number",
+      "unit": "份",
+      "validation_rules": {
+        "type": "number",
+        "required_unit": "份",
+        "min_value": 0
+      },
+      "aliases": ["有效申请份数", "有效认购份数"],
+      "extraction_keywords": ["有效接纳", "申请份数", "认购份数"],
+      "description": "股东有效接纳供股的份数",
+      "example_values": ["800,000,000份", "8亿份"]
+    },
+    "有效接纳股份数（股）": {
+      "field_type": "number",
+      "unit": "股",
+      "validation_rules": {
+        "type": "number",
+        "required_unit": "股",
+        "min_value": 0
+      },
+      "aliases": ["有效接纳股数", "有效认购股数"],
+      "extraction_keywords": ["有效接纳", "股份数", "股数"],
+      "description": "股东有效接纳供股的股份数量",
+      "example_values": ["400,000,000股", "4亿股"]
+    },
+    "有效接纳占比": {
+      "field_type": "percentage",
+      "unit": "%",
+      "validation_rules": {
+        "type": "percentage",
+        "min_value": 0,
+        "max_value": 100
+      },
+      "aliases": ["接纳比例", "认购比例"],
+      "extraction_keywords": ["接纳占比", "接纳比例", "认购比例"],
+      "description": "有效接纳数量占供股总量的比例",
+      "example_values": ["85.5%", "90%"]
+    },
+    "超额认购倍数": {
+      "field_type": "number",
+      "unit": "倍",
+      "validation_rules": {
+        "type": "number",
+        "min_value": 0
+      },
+      "aliases": ["超额认购比例", "超购倍数"],
+      "extraction_keywords": ["超额认购", "超购", "倍数"],
+      "description": "超额认购的倍数（如果有）",
+      "example_values": ["1.2倍", "0.8倍", "文档未提及"]
+    },
+    "未获认购股份数（股）": {
+      "field_type": "number",
+      "unit": "股",
+      "validation_rules": {
+        "type": "number",
+        "required_unit": "股", 
+        "min_value": 0
+      },
+      "aliases": ["未认购股份数", "未获认购股数"],
+      "extraction_keywords": ["未获认购", "未认购", "股份数"],
+      "description": "股东未认购的供股股份数量",
+      "example_values": ["100,000,000股", "1亿股"]
+    },
+    "未认购占比": {
+      "field_type": "percentage",
+      "unit": "%",
+      "validation_rules": {
+        "type": "percentage",
+        "min_value": 0,
+        "max_value": 100
+      },
+      "aliases": ["未认购比例", "弃购率"],
+      "extraction_keywords": ["未认购占比", "未认购比例", "弃购"],
+      "description": "未认购股份占供股总量的比例",
+      "example_values": ["14.5%", "10%"]
+    },
+    "未认购处理方式": {
+      "field_type": "text",
+      "unit": "",
+      "validation_rules": {
+        "type": "text",
+        "max_length": 300
+      },
+      "aliases": ["弃购股份处理", "未认购安排"],
+      "extraction_keywords": ["未认购处理", "弃购", "处理方式"],
+      "description": "对未认购股份的具体处理安排",
+      "example_values": ["由承销商包销", "取消发行", "延期处理"]
+    },
+    "承销股份数（股）": {
+      "field_type": "number",
+      "unit": "股",
+      "validation_rules": {
+        "type": "number",
+        "required_unit": "股",
+        "min_value": 0
+      },
+      "aliases": ["包销股份数", "承销股数"],
+      "extraction_keywords": ["承销", "包销", "股份数"],
+      "description": "承销商承销的股份数量",
+      "example_values": ["100,000,000股", "1亿股"]
+    },
+    "承销费率": {
+      "field_type": "percentage",
+      "unit": "%",
+      "validation_rules": {
+        "type": "percentage",
+        "min_value": 0,
+        "max_value": 10
+      },
+      "aliases": ["包销费率", "承销佣金率"],
+      "extraction_keywords": ["承销费率", "包销费率", "佣金率"],
+      "description": "承销商收取的承销费率",
+      "example_values": ["2.5%", "3%"]
+    },
+    "承销费金额（港元）": {
+      "field_type": "currency",
+      "unit": "港元",
+      "validation_rules": {
+        "type": "currency",
+        "required_unit": "港元",
+        "min_value": 0
+      },
+      "aliases": ["包销费金额", "承销佣金"],
+      "extraction_keywords": ["承销费", "包销费", "佣金", "港元"],
+      "description": "承销商收取的承销费总金额",
+      "example_values": ["25,000,000港元", "2500万港元"]
+    }
+  },
+  "extraction_templates": {
+    "timeline_process": {
+      "system_prompt": "你是专业的供股流程分析专家，专门提取供股过程中的关键时间节点和批准日期。",
+      "user_prompt": "请从文档中提取时间节点相关字段：{target_fields}。注意日期格式的统一。",
+      "recall_query": "董事会 股东大会 批准 寄发 登记日 时间 日期"
+    },
+    "acceptance_results": {
+      "system_prompt": "你是专业的供股结果分析专家，专门提取供股的接纳情况和认购统计数据。",
+      "user_prompt": "请从文档中提取接纳结果相关字段：{target_fields}。注意区分份数和股数。",
+      "recall_query": "有效接纳 认购 申请 占比 份数 股份数 超额"
+    },
+    "unsubscribed_handling": {
+      "system_prompt": "你是专业的供股处理专家，专门提取未认购股份的数量和处理安排信息。",
+      "user_prompt": "请从文档中提取未认购处理相关字段：{target_fields}。注意处理方式的详细描述。",
+      "recall_query": "未认购 弃购 处理方式 取消 承销 包销"
+    },
+    "underwriting_info": {
+      "system_prompt": "你是专业的承销安排分析专家，专门提取承销相关的费率、金额和股份信息。",
+      "user_prompt": "请从文档中提取承销信息相关字段：{target_fields}。注意费率的百分比格式。",
+      "recall_query": "承销 包销 费率 佣金 股份数 金额 港元"
+    }
+  },
+  "validation_config": {
+    "currency_units": ["港元", "HKD", "HK$", "元"],
+    "percentage_suffix": ["%", "％"],
+    "number_units": ["股", "份", "倍"],
+    "date_formats": ["YYYY-MM-DD", "YYYY年MM月DD日"],
+    "text_max_length": 300
+  },
+  "special_handling": {
+    "not_mentioned_value": "文档未提及",
+    "zero_value_fields": ["超额认购倍数", "未获认购股份数（股）", "承销股份数（股）"],
+    "required_fields": ["董事会批准日期", "股东大会批准日期", "股权登记日"],
+    "optional_fields": ["超额认购倍数", "未认购处理方式"]
+  },
+  "metadata": {
+    "version": "1.0.0",
+    "created_date": "2025-08-19", 
+    "last_updated": "2025-08-19",
+    "total_fields": 15,
+    "field_groups_count": 4,
+    "supported_languages": ["zh-CN"],
+    "data_sources": ["供股文件", "结果公告", "承销协议"],
+    "extraction_accuracy_target": 0.90
+  }
+}

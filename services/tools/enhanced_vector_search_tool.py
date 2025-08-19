@@ -514,7 +514,7 @@ class EnhancedVectorSearchTool:
                 content = result.content
                 if content and isinstance(content, str) and content.strip():
                     # 清理内容：移除特殊字符，限制长度
-                    cleaned_content = content.strip()[:2000]  # 限制文档长度
+                    cleaned_content = content.strip()[:3000]  # 限制文档长度
                     valid_documents.append(cleaned_content)
                     valid_indices.append(i)
                 else:
