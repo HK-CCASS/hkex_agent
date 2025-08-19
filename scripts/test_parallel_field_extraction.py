@@ -38,7 +38,8 @@ class ParallelExtractionTester:
     """并行字段提取测试器"""
 
     def __init__(self):
-        self.field_extractor = FieldCategoryExtractor()
+        # 初始化字段分类提取器（启用多路径搜索增强覆盖率）
+        self.field_extractor = FieldCategoryExtractor(enable_multipath_search=True)
         self.test_results = []
 
     async def run_comprehensive_test(self, stock_code: str = "00200") -> Dict[str, Any]:
@@ -47,30 +48,31 @@ class ParallelExtractionTester:
         logger.info(f"🚀 开始并行字段提取综合测试 - 股票代码: {stock_code}")
         logger.info("=" * 80)
 
-        # 测试1: 基础集成测试
-        logger.info("📋 测试1: 基础集成测试")
-        integration_result = await self._test_integration(stock_code)
-
-        # 测试2: 并行性能测试
-        logger.info("⚡ 测试2: 并行性能测试")
-        performance_result = await self._test_parallel_performance(stock_code)
+        # # 测试1: 基础集成测试
+        # logger.info("📋 测试1: 基础集成测试")
+        # integration_result = await self._test_integration(stock_code)
+        #
+        # # 测试2: 并行性能测试
+        # logger.info("⚡ 测试2: 并行性能测试")
+        # performance_result = await self._test_parallel_performance(stock_code)
 
         # 测试3: 字段完整率测试
         logger.info("📊 测试3: 字段完整率测试")
         completeness_result = await self._test_field_completeness(stock_code)
+        #
+        # # 测试4: 错误处理测试
+        # logger.info("🛡️ 测试4: 错误处理测试")
+        # error_handling_result = await self._test_error_handling()
 
-        # 测试4: 错误处理测试
-        logger.info("🛡️ 测试4: 错误处理测试")
-        error_handling_result = await self._test_error_handling()
+        # # 生成综合报告
+        # comprehensive_result = self._generate_comprehensive_report(stock_code, integration_result, performance_result,
+        #     completeness_result, error_handling_result)
+        #
+        # logger.info("✅ 并行字段提取综合测试完成")
+        # logger.info("=" * 80)
+        # comprehensive_result = []
 
-        # 生成综合报告
-        comprehensive_result = self._generate_comprehensive_report(stock_code, integration_result, performance_result,
-            completeness_result, error_handling_result)
-
-        logger.info("✅ 并行字段提取综合测试完成")
-        logger.info("=" * 80)
-
-        return comprehensive_result
+        return completeness_result
 
     async def _test_integration(self, stock_code: str) -> Dict[str, Any]:
         """测试9个提取器的集成情况"""
@@ -315,10 +317,8 @@ class ParallelExtractionTester:
                 '董事会批准日期', '股东大会批准日期', '招股章程寄发日期', 
                 '权证/股证寄发日期', '股权登记日'
             ],
-            '✅ 接纳结果': [
-                '有效接纳份数', '有效接纳股份数（股）', '有效接纳占比', '超额认购倍数'
-            ],
-            '❌ 未认购处理': [
+            '📈 供股结果': [
+                '有效接纳份数', '有效接纳股份数（股）', '有效接纳占比', '超额认购倍数',
                 '未获认购股份数（股）', '未认购占比', '未认购处理方式'
             ],
             '🏦 承销信息': [

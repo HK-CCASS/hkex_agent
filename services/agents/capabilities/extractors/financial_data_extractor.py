@@ -17,7 +17,7 @@
 
 import logging
 import re
-from typing import List
+
 from ..field_category_extractor import BaseFieldExtractor
 
 logger = logging.getLogger(__name__)
@@ -30,20 +30,14 @@ class FinancialDataExtractor(BaseFieldExtractor):
     专门提取供股相关的财务指标、净资产变化和募资信息。
     使用专业的财务数据分析LLM和向量搜索。
     """
-    
+
     def __init__(self):
-        target_fields = [
-            "供股前每股净资产（港元）",
-            "供股后每股净资产（港元）",
-            "每股净资产摊薄额（港元）",
-            "募资总额（毛额，港元）",
-            "发行费用（港元）",
-            "募资净额（港元）"
-        ]
-        
+        target_fields = ["供股前每股净资产（港元）", "供股后每股净资产（港元）", "每股净资产摊薄额（港元）",
+            "募资总额（毛额，港元）", "发行费用（港元）", "募资净额（港元）"]
+
         super().__init__("财务数据", target_fields)
         logger.info("财务数据字段提取器初始化完成")
-    
+
     def _load_system_prompt(self) -> str:
         """加载财务数据专家系统提示词"""
         return """
@@ -77,55 +71,55 @@ class FinancialDataExtractor(BaseFieldExtractor):
 
 输出格式：严格按照字段名称输出，金额包含港元单位，一行一个字段。
 """
-    
+
     def _load_recall_query(self) -> str:
         """加载财务数据召回查询关键词"""
         return "每股净资产 募资 发行费用 摊薄 净额 港元 财务数据 募集资金"
-    
+
     def _validate_specific_field(self, field_name: str, field_value: str) -> str:
         """财务数据字段的特定验证"""
         if field_value == "文档未提及":
             return field_value
-        
+
         # 金额字段验证和格式化
         if "港元" in field_name or "金额" in field_name:
             formatted_amount = self._format_currency_amount(field_value)
             if formatted_amount:
                 return formatted_amount
-        
+
         return field_value
-    
+
     def _format_currency_amount(self, value: str) -> str:
         """格式化货币金额"""
         try:
             # 移除非数字字符（保留小数点）
             clean_value = re.sub(r'[^\d.]', '', value)
-            
+
             if not clean_value:
                 return value
-            
+
             # 处理中文数词和单位
             original_value = value.lower()
             multiplier = 1
-            
+
             if any(word in original_value for word in ['十亿', '億', 'billion']):
                 multiplier = 1000000000
             elif any(word in original_value for word in ['百万', '百萬', 'million']):
                 multiplier = 1000000
             elif any(word in original_value for word in ['万', '萬']):
                 multiplier = 10000
-            
+
             # 转换为数字
             base_number = float(clean_value) * multiplier
-            
+
             # 格式化为带千分位的金额
             if base_number >= 1:
                 formatted_number = f"{base_number:,.2f}".rstrip('0').rstrip('.')
             else:
                 formatted_number = f"{base_number:.2f}"
-            
+
             return f"{formatted_number}港元"
-            
+
         except (ValueError, IndexError):
             # 如果转换失败，至少确保有港元单位
             if "港元" not in value and "HK$" not in value:

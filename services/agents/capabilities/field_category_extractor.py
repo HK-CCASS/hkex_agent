@@ -1,11 +1,11 @@
 """
 字段分类提取器模块
 
-基于最新的9组并行LLM提取流程图实现的核心协调器。
-统一管理9个专门字段提取器，实现完全基于LLM的字段提取架构。
+基于最新的8组并行LLM提取流程图实现的核心协调器。
+统一管理8个专门字段提取器，实现混合提取架构（ClickHouse+LLM）。
 
 功能特性：
-- 9组字段并行LLM提取
+- 8组字段并行LLM提取（基础信息通过ClickHouse直接获取）
 - 统一的向量搜索+LLM提取模式
 - 质量控制和补充提取机制
 - 85-90%字段完整率目标
@@ -24,6 +24,7 @@ from typing import Dict, List, Any
 from config.field_categories.field_category_manager import FieldCategoryManager
 from services.llm.siliconflow_chat import SiliconFlowChatClient
 from services.tools.enhanced_vector_search_tool import EnhancedVectorSearchTool
+from services.tools.multipath_vector_search_tool import MultipathVectorSearchTool
 
 logger = logging.getLogger(__name__)
 
@@ -65,6 +66,7 @@ class BaseFieldExtractor(ABC):
 
         # 核心工具初始化
         self.vector_search = EnhancedVectorSearchTool()
+        self.multipath_search = MultipathVectorSearchTool()  # 多路径搜索工具
         self.llm_client = SiliconFlowChatClient()
 
         # 加载专门配置
@@ -111,6 +113,7 @@ class BaseFieldExtractor(ABC):
             # 第3步：解析LLM输出
             extracted_fields = self._parse_llm_output(llm_result.content)
 
+
             # 第4步：字段验证
             validated_fields = self._validate_fields(extracted_fields)
 
@@ -128,25 +131,46 @@ class BaseFieldExtractor(ABC):
             logger.error(f"{self.extractor_name}提取异常: {e}")
             return FieldExtractionResult(success=False, extractor_name=self.extractor_name, error_message=str(e))
 
-    async def _vector_search_documents(self, stock_code: str, context: Dict[str, Any]) -> List[Dict]:
-        """向量搜索相关文档"""
+    async def _vector_search_documents(self, stock_code: str, context: Dict[str, Any], use_multipath: bool = True) -> List[Dict]:
+        """
+        向量搜索相关文档
+        
+        Args:
+            stock_code: 股票代码
+            context: 上下文信息
+            use_multipath: 是否使用多路径搜索（默认True，启用多层保障机制）
+        """
         try:
             # 构建搜索查询
             search_query = f"{self.recall_query} {stock_code}"
             if context and context.get('company_name'):
                 search_query += f" {context['company_name']}"
 
-            # 执行向量搜索（启用重排优化，降低候选数量提高稳定性）
-            results = await self.vector_search.enhanced_search_with_rerank(
-                query=search_query, 
-                stock_code=stock_code, 
-                top_k=15,  # 降低返回数量
-                enable_rerank=True,  # 启用Qwen/Qwen3-Reranker-8B重排
-                candidate_limit=30   # 降低候选文档数量以提升稳定性
-            )
+            if use_multipath:
+                # 使用多路径搜索，提供最强的字段覆盖保障
+                logger.info(f"{self.extractor_name}使用多路径搜索增强覆盖率")
+                results = await self.multipath_search.multipath_search(
+                    query=search_query,
+                    stock_code=stock_code,
+                    document_types=["供股"],  # 专注供股相关文档
+                    target_results=15,  # 正确的参数名
+                    date_range_months=12  # 扩大时间范围确保覆盖
+                )
+            else:
+                # 使用标准增强搜索（原有方案）
+                logger.info(f"{self.extractor_name}使用标准增强搜索")
+                results = await self.vector_search.enhanced_search_with_rerank(
+                    query=search_query, 
+                    stock_code=stock_code, 
+                    top_k=15,  # 降低返回数量
+                    enable_rerank=True,  # 启用Qwen/Qwen3-Reranker-8B重排
+                    candidate_limit=30   # 降低候选文档数量以提升稳定性
+                )
 
             # 转换搜索结果
-            return self._convert_search_results(results)
+            converted_results = self._convert_search_results(results)
+            logger.info(f"{self.extractor_name}搜索完成，获得{len(converted_results)}个相关文档")
+            return converted_results
 
         except Exception as e:
             logger.error(f"{self.extractor_name}向量搜索失败: {e}")
@@ -157,22 +181,22 @@ class BaseFieldExtractor(ABC):
         try:
             # 构建用户提示词
             user_prompt = f"""
-请从以下文档中提取{self.extractor_name}相关的字段信息。
-
-目标字段（必须提取）：
-{chr(10).join([f"- {field}" for field in self.target_fields])}
-
-文档内容：
-{self._format_documents(documents)}
-
-提取要求：
-1. 严格按照目标字段名称提取
-2. 缺失的字段必须输出"文档未提及"
-3. 保持数据格式的准确性
-4. 输出格式：字段名：值
-
-请开始提取：
-"""
+                请从以下文档中提取{self.extractor_name}相关的字段信息。
+                
+                目标字段（必须提取）：
+                {chr(10).join([f"- {field}" for field in self.target_fields])}
+                
+                文档内容：
+                {self._format_documents(documents)}
+                
+                提取要求：
+                1. 严格按照目标字段名称提取
+                2. 缺失的字段必须输出"文档未提及"
+                3. 保持数据格式的准确性
+                4. 输出格式：字段名：值
+                
+                请开始提取：
+                """
 
             # 调用LLM服务
             from services.llm.siliconflow_chat import ChatMessage
@@ -293,11 +317,20 @@ class FieldCategoryExtractor:
     - 85-90%字段完整率目标
     """
 
-    def __init__(self):
-        """初始化字段分类提取器"""
+    def __init__(self, enable_multipath_search: bool = True):
+        """
+        初始化字段分类提取器
+        
+        Args:
+            enable_multipath_search: 是否启用多路径搜索（默认True，提供最强字段覆盖保障）
+        """
 
         # 初始化字段管理器
         self.field_manager = FieldCategoryManager()
+        
+        # 搜索策略配置
+        self.enable_multipath_search = enable_multipath_search
+        logger.info(f"字段分类提取器初始化，多路径搜索: {'启用' if enable_multipath_search else '禁用'}")
 
         # 初始化9个专门提取器（延迟加载）
         self.extractors = {}
@@ -310,16 +343,16 @@ class FieldCategoryExtractor:
         logger.info(f"字段分类提取器初始化完成，共{len(self.extractors)}个专门提取器")
 
     def _initialize_extractors(self):
-        """初始化9个专门提取器"""
+        """初始化8个专门提取器"""
         # 导入所有实现的提取器类
         from .extractors import EXTRACTOR_CLASSES
 
-        # 初始化所有9个专门提取器实例
+        # 初始化所有8个专门提取器实例
         extractor_configs = [('basic_info', 'BasicInfoExtractor', 21),
-            ('stock_structure', 'StockStructureExtractor', 6), ('financial_data', 'FinancialDataExtractor', 6),
+            ('stock_structure', 'StockStructureExtractor', 4), ('financial_data', 'FinancialDataExtractor', 6),
             ('fund_usage', 'FundUsageExtractor', 4), ('ownership', 'OwnershipExtractor', 4),
-            ('timeline', 'TimelineExtractor', 5), ('acceptance', 'AcceptanceExtractor', 4),
-            ('unsubscribed', 'UnsubscribedExtractor', 3), ('underwriting', 'UnderwritingExtractor', 3)]
+            ('timeline', 'TimelineExtractor', 4), ('rights_issue_result', 'RightsIssueResultExtractor', 7),
+            ('underwriting', 'UnderwritingExtractor', 5)]
 
         for name, class_name, field_count in extractor_configs:
             try:
@@ -453,8 +486,8 @@ class FieldCategoryExtractor:
 
         # 定义8个专业组的提取任务
         parallel_tasks = []
-        group_names = ['stock_structure', 'financial_data', 'fund_usage', 'ownership', 'timeline', 'acceptance',
-                       'unsubscribed', 'underwriting']
+        group_names = ['stock_structure', 'financial_data', 'fund_usage', 'ownership', 'timeline', 'rights_issue_result',
+                       'underwriting']
 
         for group_name in group_names:
             task = self._extract_single_group(group_name, stock_code, basic_context)
@@ -485,9 +518,28 @@ class FieldCategoryExtractor:
             extractor_instance = extractor_info.get('instance')
 
             if extractor_instance:
+                # 为提取器配置多路径搜索策略
+                if hasattr(extractor_instance, '_vector_search_documents'):
+                    # 动态设置搜索策略
+                    original_method = extractor_instance._vector_search_documents
+                    
+                    async def enhanced_search_wrapper(stock_code_param, context_param, use_multipath=None):
+                        # 使用配置的多路径搜索设置
+                        actual_multipath = self.enable_multipath_search if use_multipath is None else use_multipath
+                        return await original_method(stock_code_param, context_param, actual_multipath)
+                    
+                    extractor_instance._vector_search_documents = enhanced_search_wrapper
+
                 # 使用真实的专门提取器进行字段提取
-                logger.info(f"使用真实提取器处理{group_name}组")
-                result = await extractor_instance.extract(stock_code, basic_context)
+                search_strategy = "多路径搜索" if self.enable_multipath_search else "标准增强搜索"
+                logger.info(f"使用真实提取器处理{group_name}组（{search_strategy}）")
+                
+                # 为供股结果提取器传递基础信息用于计算
+                if group_name == 'rights_issue_result' and basic_context:
+                    context_with_basic_info = {'basic_info': basic_context}
+                    result = await extractor_instance.extract(stock_code, context_with_basic_info)
+                else:
+                    result = await extractor_instance.extract(stock_code, basic_context)
                 return result
             else:
                 # 回退到模拟结果
@@ -514,10 +566,9 @@ class FieldCategoryExtractor:
                 "机构投资者占比": "15.2%"},
             'timeline': {"董事会批准日期": "2024-01-10", "股东大会批准日期": "2024-02-01",
                 "招股章程寄发日期": "2024-02-05", "权证/股证寄发日期": "2024-02-08", "股权登记日": "2024-02-15"},
-            'acceptance': {"有效接纳份数": "8,500份", "有效接纳股份数（股）": "425,000,000", "有效接纳占比": "85.0%",
-                "超额认购倍数": "无超额认购"},
-            'unsubscribed': {"未获认购股份数（股）": "75,000,000", "未认购占比": "15.0%",
-                "未认购处理方式": "由包销商包销"},
+                        'rights_issue_result': {"有效接纳份数": "8,500份", "有效接纳股份数（股）": "425,000,000", "有效接纳占比": "85.0%",
+                                     "超额认购倍数": "无超额认购", "未获认购股份数（股）": "75,000,000", "未认购占比": "15.0%",
+                                     "未认购处理方式": "由包销商包销"},
             'underwriting': {"承销股份数（股）": "500,000,000", "承销费率": "2.50%", "承销费金额（港元）": "31,250,000"}}
 
         mock_data = mock_results.get(group_name, {f"{group_name}_字段1": "示例值"})
@@ -600,7 +651,7 @@ class QualityAssessment:
         """评估字段提取质量"""
 
         # 修正：总字段数应包含基础信息(21个)和专业字段(35个)
-        total_fields = 56  # 21个基础信息 + 35个专业字段
+        total_fields = 56  # 21个基础信息 + 35个专业字段 (4+6+4+4+4+7+5)
         successful_fields = len([v for v in extracted_fields.values() if v != "文档未提及"])
         completeness_rate = successful_fields / total_fields
 
