@@ -10,9 +10,9 @@ from dataclasses import dataclass
 from datetime import datetime, timedelta
 from typing import List, Dict, Any
 
+from services.embeddings.siliconflow_client import SiliconFlowEmbeddingClient
 from services.storage.clickhouse_pdf_storage import ClickHousePDFStorage
 from .vector_search_tool import VectorSearchTool, SearchResult
-from services.embeddings.siliconflow_client import SiliconFlowEmbeddingClient, RerankResult
 
 logger = logging.getLogger(__name__)
 

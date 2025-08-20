@@ -2,13 +2,12 @@
 初始化ClickHouse数据库表结构
 """
 
-import glob
-import os
-import sys
-from pathlib import Path
-import httpx
 import asyncio
 import logging
+import sys
+from pathlib import Path
+
+import httpx
 
 # 配置日志
 logging.basicConfig(level=logging.INFO)

@@ -21,11 +21,10 @@
 
 import asyncio
 import logging
+from dataclasses import dataclass, field
 from datetime import datetime
 from enum import Enum
-from typing import Dict, List, Any, Optional, Union
-from dataclasses import dataclass, field
-from pydantic import BaseModel
+from typing import Dict, List, Any, Optional
 
 logger = logging.getLogger(__name__)
 

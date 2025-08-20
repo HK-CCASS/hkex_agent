@@ -2,9 +2,9 @@
 初始化Milvus向量数据库集合
 """
 
-import sys
 import asyncio
 import logging
+import sys
 from pathlib import Path
 
 # 添加项目根目录到Python路径

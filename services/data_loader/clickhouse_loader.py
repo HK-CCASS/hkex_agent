@@ -32,13 +32,12 @@ Space Complexity: O(batch_size) 受批量大小限制
 依赖: ClickHouse 22.x+, httpx, asyncio
 """
 
-import asyncio
-import httpx
 import logging
-from typing import List, Dict, Any, Optional
-from datetime import datetime, date
-import json
 import time
+from datetime import date
+from typing import List, Dict, Any, Optional
+
+import httpx
 
 from config.settings import settings
 from .csv_parser import RightsIssueRecord, PlacementRecord, ConsolidationRecord
@@ -89,12 +88,8 @@ class ClickHouseLoader:
         所有操作都是异步的，需要在async context中使用。
         建议使用连接池管理多个并发操作。
     """
-    
-    def __init__(self, 
-                 host: str = None,
-                 port: int = None,
-                 database: str = None,
-                 user: str = None,
+
+    def __init__(self, host: str = None, port: int = None, database: str = None, user: str = None,
                  password: str = None):
         """
         初始化ClickHouse数据加载器实例
@@ -133,15 +128,15 @@ class ClickHouseLoader:
         self.database = database or settings.clickhouse_database
         self.user = user or settings.clickhouse_user
         self.password = password or settings.clickhouse_password
-        
+
         # 构建包含数据库的URL，确保查询在正确的数据库上下文中执行
         self.base_url = f"http://{self.host}:{self.port}/{self.database}"
-        
+
         # HTTP客户端
         self.client = httpx.AsyncClient(timeout=30)
-        
+
         logger.info(f"ClickHouse加载器初始化: {self.host}:{self.port}/{self.database}")
-    
+
     async def execute_query(self, query: str) -> str:
         """
         异步执行ClickHouse SQL查询语句
@@ -191,27 +186,23 @@ class ClickHouseLoader:
         try:
             # 记录查询日志用于调试
             logger.debug(f"执行ClickHouse查询: {query[:100]}...")
-            
-            response = await self.client.post(
-                self.base_url,
-                data=query,
-                headers={"Content-Type": "text/plain"},
-                auth=(self.user, self.password)
-            )
-            
+
+            response = await self.client.post(self.base_url, data=query, headers={"Content-Type": "text/plain"},
+                auth=(self.user, self.password))
+
             if response.status_code != 200:
                 error_msg = f"ClickHouse查询失败: {response.status_code} - {response.text}"
                 logger.error(f"查询失败，URL: {self.base_url}")
                 logger.error(f"查询语句: {query}")
                 raise Exception(error_msg)
-            
+
             return response.text.strip()
-            
+
         except Exception as e:
             logger.error(f"执行ClickHouse查询失败: {e}")
             logger.error(f"数据库URL: {self.base_url}")
             raise
-    
+
     async def test_connection(self) -> bool:
         """
         测试ClickHouse数据库连接的可用性
@@ -249,7 +240,7 @@ class ClickHouseLoader:
         except Exception as e:
             logger.error(f"❌ ClickHouse连接失败: {e}")
             return False
-    
+
     def format_date(self, date_obj: Optional[date]) -> str:
         """
         将Python日期对象格式化为ClickHouse兼容的SQL字符串格式
@@ -279,7 +270,7 @@ class ClickHouseLoader:
         if date_obj is None:
             return "NULL"
         return f"'{date_obj.strftime('%Y-%m-%d')}'"
-    
+
     def format_string(self, text: str) -> str:
         """
         将Python字符串安全格式化为ClickHouse兼容的SQL字符串格式
@@ -319,7 +310,7 @@ class ClickHouseLoader:
         # 转义单引号
         escaped = text.replace("'", "\\'")
         return f"'{escaped}'"
-    
+
     def format_decimal(self, value: Optional[float]) -> str:
         """
         将Python浮点数格式化为ClickHouse兼容的数值字符串格式
@@ -352,7 +343,7 @@ class ClickHouseLoader:
         if value is None:
             return "NULL"
         return str(value)
-    
+
     async def load_rights_issue_records(self, records: List[RightsIssueRecord]) -> bool:
         """
         批量加载供股(Rights Issue)记录到ClickHouse数据库
@@ -407,42 +398,32 @@ class ClickHouseLoader:
             if not records:
                 logger.info("没有供股记录需要加载")
                 return True
-            
+
             logger.info(f"开始加载 {len(records)} 条供股记录")
-            
+
             # 分批插入，每批50条
             batch_size = 50
             total_inserted = 0
-            
+
             for i in range(0, len(records), batch_size):
                 batch = records[i:i + batch_size]
-                
+
                 # 构建插入语句
                 values = []
                 for record in batch:
-                    value_parts = [
-                        self.format_string(record.stock_code),
-                        self.format_string(record.company_name),
-                        self.format_date(record.announcement_date),
-                        self.format_decimal(record.rights_price),
+                    value_parts = [self.format_string(record.stock_code), self.format_string(record.company_name),
+                        self.format_date(record.announcement_date), self.format_decimal(record.rights_price),
                         self.format_string(record.rights_price_premium_text),
-                        self.format_decimal(record.rights_price_premium),
-                        self.format_string(record.rights_ratio),
+                        self.format_decimal(record.rights_price_premium), self.format_string(record.rights_ratio),
                         self.format_decimal(record.current_price),
                         self.format_string(record.current_price_premium_text),
-                        self.format_decimal(record.current_price_premium),
-                        self.format_string(record.stock_adjustment),
-                        self.format_string(record.underwriter),
-                        self.format_date(record.ex_rights_date),
-                        self.format_date(record.rights_trading_start),
-                        self.format_date(record.rights_trading_end),
-                        self.format_date(record.final_payment_date),
-                        self.format_date(record.result_announcement_date),
-                        self.format_date(record.allotment_date),
-                        self.format_string(record.status)
-                    ]
+                        self.format_decimal(record.current_price_premium), self.format_string(record.stock_adjustment),
+                        self.format_string(record.underwriter), self.format_date(record.ex_rights_date),
+                        self.format_date(record.rights_trading_start), self.format_date(record.rights_trading_end),
+                        self.format_date(record.final_payment_date), self.format_date(record.result_announcement_date),
+                        self.format_date(record.allotment_date), self.format_string(record.status)]
                     values.append(f"({', '.join(value_parts)})")
-                
+
                 # 构建完整的INSERT语句
                 insert_query = f"""
                 INSERT INTO hkex_analysis.rights_issue (
@@ -455,19 +436,19 @@ class ClickHouseLoader:
                     status
                 ) VALUES {', '.join(values)}
                 """
-                
+
                 # 执行插入
                 await self.execute_query(insert_query)
                 total_inserted += len(batch)
                 logger.info(f"✅ 已插入供股记录: {total_inserted}/{len(records)}")
-            
+
             logger.info(f"✅ 成功加载 {total_inserted} 条供股记录")
             return True
-            
+
         except Exception as e:
             logger.error(f"❌ 加载供股记录失败: {e}")
             return False
-    
+
     async def load_placement_records(self, records: List[PlacementRecord]) -> bool:
         """
         加载配股记录到ClickHouse
@@ -482,38 +463,30 @@ class ClickHouseLoader:
             if not records:
                 logger.info("没有配股记录需要加载")
                 return True
-            
+
             logger.info(f"开始加载 {len(records)} 条配股记录")
-            
+
             # 分批插入，每批50条
             batch_size = 50
             total_inserted = 0
-            
+
             for i in range(0, len(records), batch_size):
                 batch = records[i:i + batch_size]
-                
+
                 # 构建插入语句
                 values = []
                 for record in batch:
-                    value_parts = [
-                        self.format_string(record.stock_code),
-                        self.format_string(record.company_name),
-                        self.format_date(record.announcement_date),
-                        self.format_decimal(record.placement_price),
+                    value_parts = [self.format_string(record.stock_code), self.format_string(record.company_name),
+                        self.format_date(record.announcement_date), self.format_decimal(record.placement_price),
                         self.format_string(record.placement_price_premium_text),
                         self.format_decimal(record.placement_price_premium),
-                        self.format_decimal(record.new_shares_ratio),
-                        self.format_decimal(record.current_price),
+                        self.format_decimal(record.new_shares_ratio), self.format_decimal(record.current_price),
                         self.format_string(record.current_price_premium_text),
-                        self.format_decimal(record.current_price_premium),
-                        self.format_string(record.placement_agent),
-                        self.format_string(record.authorization_method),
-                        self.format_string(record.placement_method),
-                        self.format_date(record.completion_date),
-                        self.format_string(record.status)
-                    ]
+                        self.format_decimal(record.current_price_premium), self.format_string(record.placement_agent),
+                        self.format_string(record.authorization_method), self.format_string(record.placement_method),
+                        self.format_date(record.completion_date), self.format_string(record.status)]
                     values.append(f"({', '.join(value_parts)})")
-                
+
                 # 构建完整的INSERT语句
                 insert_query = f"""
                 INSERT INTO hkex_analysis.placement (
@@ -524,19 +497,19 @@ class ClickHouseLoader:
                     completion_date, status
                 ) VALUES {', '.join(values)}
                 """
-                
+
                 # 执行插入
                 await self.execute_query(insert_query)
                 total_inserted += len(batch)
                 logger.info(f"✅ 已插入配股记录: {total_inserted}/{len(records)}")
-            
+
             logger.info(f"✅ 成功加载 {total_inserted} 条配股记录")
             return True
-            
+
         except Exception as e:
             logger.error(f"❌ 加载配股记录失败: {e}")
             return False
-    
+
     async def load_consolidation_records(self, records: List[ConsolidationRecord]) -> bool:
         """
         加载合股记录到ClickHouse
@@ -551,31 +524,25 @@ class ClickHouseLoader:
             if not records:
                 logger.info("没有合股记录需要加载")
                 return True
-            
+
             logger.info(f"开始加载 {len(records)} 条合股记录")
-            
+
             # 分批插入，每批20条（合股记录较少）
             batch_size = 20
             total_inserted = 0
-            
+
             for i in range(0, len(records), batch_size):
                 batch = records[i:i + batch_size]
-                
+
                 # 构建插入语句
                 values = []
                 for record in batch:
-                    value_parts = [
-                        self.format_string(record.stock_code),
-                        self.format_string(record.company_name),
-                        self.format_date(record.announcement_date),
-                        self.format_string(record.temporary_counter),
-                        self.format_string(record.consolidation_ratio),
-                        self.format_date(record.effective_date),
-                        self.format_string(record.other_corporate_actions),
-                        self.format_string(record.status)
-                    ]
+                    value_parts = [self.format_string(record.stock_code), self.format_string(record.company_name),
+                        self.format_date(record.announcement_date), self.format_string(record.temporary_counter),
+                        self.format_string(record.consolidation_ratio), self.format_date(record.effective_date),
+                        self.format_string(record.other_corporate_actions), self.format_string(record.status)]
                     values.append(f"({', '.join(value_parts)})")
-                
+
                 # 构建完整的INSERT语句
                 insert_query = f"""
                 INSERT INTO hkex_analysis.consolidation (
@@ -584,19 +551,19 @@ class ClickHouseLoader:
                     other_corporate_actions, status
                 ) VALUES {', '.join(values)}
                 """
-                
+
                 # 执行插入
                 await self.execute_query(insert_query)
                 total_inserted += len(batch)
                 logger.info(f"✅ 已插入合股记录: {total_inserted}/{len(records)}")
-            
+
             logger.info(f"✅ 成功加载 {total_inserted} 条合股记录")
             return True
-            
+
         except Exception as e:
             logger.error(f"❌ 加载合股记录失败: {e}")
             return False
-    
+
     async def get_table_count(self, table_name: str) -> int:
         """
         异步获取指定表的记录总数
@@ -627,7 +594,7 @@ class ClickHouseLoader:
         except Exception as e:
             logger.error(f"获取表 {table_name} 记录数失败: {e}")
             return 0
-    
+
     async def clear_table(self, table_name: str) -> bool:
         """清空表数据"""
         try:
@@ -637,10 +604,8 @@ class ClickHouseLoader:
         except Exception as e:
             logger.error(f"❌ 清空表 {table_name} 失败: {e}")
             return False
-    
-    async def load_all_events(self, 
-                            events_data: Dict[str, List],
-                            clear_existing: bool = False) -> Dict[str, Any]:
+
+    async def load_all_events(self, events_data: Dict[str, List], clear_existing: bool = False) -> Dict[str, Any]:
         """
         加载所有事件数据
         
@@ -652,41 +617,33 @@ class ClickHouseLoader:
             加载结果统计
         """
         start_time = time.time()
-        
-        results = {
-            "success": True,
-            "tables_loaded": 0,
-            "total_records": 0,
-            "rights_issue_count": 0,
-            "placement_count": 0,
-            "consolidation_count": 0,
-            "errors": [],
-            "loading_time": 0
-        }
-        
+
+        results = {"success": True, "tables_loaded": 0, "total_records": 0, "rights_issue_count": 0,
+            "placement_count": 0, "consolidation_count": 0, "errors": [], "loading_time": 0}
+
         try:
             logger.info("🚀 开始加载事件数据到ClickHouse")
-            
+
             # 测试连接
             if not await self.test_connection():
                 results["success"] = False
                 results["errors"].append("ClickHouse连接失败")
                 return results
-            
+
             # 获取加载前的记录数
             tables = ["rights_issue", "placement", "consolidation"]
             initial_counts = {}
-            
+
             for table in tables:
                 initial_counts[table] = await self.get_table_count(table)
                 logger.info(f"表 {table} 当前记录数: {initial_counts[table]}")
-            
+
             # 清空现有数据（如果需要）
             if clear_existing:
                 logger.info("🗑️ 清空现有数据...")
                 for table in tables:
                     await self.clear_table(table)
-            
+
             # 加载供股数据
             if events_data.get('rights_issue'):
                 success = await self.load_rights_issue_records(events_data['rights_issue'])
@@ -695,7 +652,7 @@ class ClickHouseLoader:
                     results["rights_issue_count"] = len(events_data['rights_issue'])
                 else:
                     results["errors"].append("供股数据加载失败")
-            
+
             # 加载配股数据
             if events_data.get('placement'):
                 success = await self.load_placement_records(events_data['placement'])
@@ -704,7 +661,7 @@ class ClickHouseLoader:
                     results["placement_count"] = len(events_data['placement'])
                 else:
                     results["errors"].append("配股数据加载失败")
-            
+
             # 加载合股数据
             if events_data.get('consolidation'):
                 success = await self.load_consolidation_records(events_data['consolidation'])
@@ -713,22 +670,20 @@ class ClickHouseLoader:
                     results["consolidation_count"] = len(events_data['consolidation'])
                 else:
                     results["errors"].append("合股数据加载失败")
-            
+
             # 统计总记录数
             results["total_records"] = (
-                results["rights_issue_count"] + 
-                results["placement_count"] + 
-                results["consolidation_count"]
-            )
-            
+                    results["rights_issue_count"] + results["placement_count"] + results["consolidation_count"])
+
             # 获取加载后的记录数
             final_counts = {}
             for table in tables:
                 final_counts[table] = await self.get_table_count(table)
-                logger.info(f"表 {table} 最终记录数: {final_counts[table]} (增加: {final_counts[table] - initial_counts[table]})")
-            
+                logger.info(
+                    f"表 {table} 最终记录数: {final_counts[table]} (增加: {final_counts[table] - initial_counts[table]})")
+
             results["loading_time"] = time.time() - start_time
-            
+
             if results["errors"]:
                 results["success"] = False
                 logger.error(f"数据加载完成，但有错误: {results['errors']}")
@@ -737,16 +692,16 @@ class ClickHouseLoader:
                 logger.info(f"  加载表数: {results['tables_loaded']}")
                 logger.info(f"  总记录数: {results['total_records']}")
                 logger.info(f"  耗时: {results['loading_time']:.2f}秒")
-            
+
             return results
-            
+
         except Exception as e:
             logger.error(f"❌ 加载事件数据失败: {e}")
             results["success"] = False
             results["errors"].append(str(e))
             results["loading_time"] = time.time() - start_time
             return results
-    
+
     async def close(self):
         """
         异步关闭ClickHouse加载器的HTTP客户端连接

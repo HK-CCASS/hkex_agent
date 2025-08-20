@@ -7,7 +7,6 @@
 """
 
 import re
-from typing import Optional
 
 
 def normalize_stock_code(stock_code: str) -> str:

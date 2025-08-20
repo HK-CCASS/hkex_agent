@@ -15,12 +15,12 @@
 
 import logging
 from datetime import datetime
-from typing import Dict, List, Any, Optional
+from typing import Dict, List, Any
 
 from services.agents.base_agent import BaseExpertAgent, AgentCapability, AgentTask, AgentRole
-from services.agents.capabilities.structured_data_capability import StructuredDataCapability
 from services.agents.capabilities.financial_data_capability import FinancialDataCapability
 from services.agents.capabilities.process_result_capability import ProcessResultCapability
+from services.agents.capabilities.structured_data_capability import StructuredDataCapability
 from services.agents.capabilities.summary_capability import SummaryCapability
 
 logger = logging.getLogger(__name__)
@@ -240,32 +240,15 @@ class RightsIssueExpert(BaseExpertAgent):
     @property
     def capabilities(self) -> List[AgentCapability]:
         """返回模块化Agent的能力列表"""
-        return [
-            AgentCapability(
-                name="结构化数据查询", 
-                description="从ClickHouse查询供股基础结构化数据",
-                input_types=["stock_code", "announcement_date"], 
-                output_types=["structured_fields"]
-            ),
-            AgentCapability(
-                name="财务数据分析", 
-                description="使用LLM+向量搜索分析19个财务相关字段",
-                input_types=["stock_code", "structured_data"], 
-                output_types=["financial_fields"]
-            ),
-            AgentCapability(
-                name="流程结果分析", 
-                description="使用LLM+向量搜索分析15个流程结果字段",
-                input_types=["stock_code", "structured_data"], 
-                output_types=["process_fields"]
-            ),
-            AgentCapability(
-                name="综合汇总分析", 
-                description="整合所有数据生成最终的专业投资分析报告",
-                input_types=["structured_data", "financial_data", "process_data"], 
-                output_types=["final_report", "professional_analysis"]
-            )
-        ]
+        return [AgentCapability(name="结构化数据查询", description="从ClickHouse查询供股基础结构化数据",
+            input_types=["stock_code", "announcement_date"], output_types=["structured_fields"]),
+            AgentCapability(name="财务数据分析", description="使用LLM+向量搜索分析19个财务相关字段",
+                input_types=["stock_code", "structured_data"], output_types=["financial_fields"]),
+            AgentCapability(name="流程结果分析", description="使用LLM+向量搜索分析15个流程结果字段",
+                input_types=["stock_code", "structured_data"], output_types=["process_fields"]),
+            AgentCapability(name="综合汇总分析", description="整合所有数据生成最终的专业投资分析报告",
+                input_types=["structured_data", "financial_data", "process_data"],
+                output_types=["final_report", "professional_analysis"])]
 
     @property
     def system_prompt(self) -> str:
@@ -280,7 +263,8 @@ class RightsIssueExpert(BaseExpertAgent):
             if "供股" in task.title or "rights_issue" in task.description:
                 input_data = task.input_data or {}
                 return await self.analyze_rights_issue(stock_code=input_data.get("stock_code"),
-                    company_name=input_data.get("company_name"), announcement_date=input_data.get("announcement_date"))
+                                                       company_name=input_data.get("company_name"),
+                                                       announcement_date=input_data.get("announcement_date"))
             else:
                 return {"error": f"不支持的任务类型: {task.title}"}
 
@@ -289,7 +273,7 @@ class RightsIssueExpert(BaseExpertAgent):
             return {"error": f"任务处理失败: {str(e)}"}
 
     async def analyze_rights_issue(self, stock_code: str, company_name: str = None, announcement_date: str = None) -> \
-    Dict[str, Any]:
+            Dict[str, Any]:
         """
         供股分析主方法 - 模块化版本
         
@@ -312,23 +296,19 @@ class RightsIssueExpert(BaseExpertAgent):
 
             # 第1阶段: 获取ClickHouse结构化数据
             logger.info(f"第1阶段: 执行结构化数据查询")
-            structured_result = await self.structured_data_capability.execute(
-                stock_code=stock_code, 
-                announcement_date=announcement_date
-            )
-            
+            structured_result = await self.structured_data_capability.execute(stock_code=stock_code,
+                announcement_date=announcement_date)
+
             if not structured_result.success:
                 return {"error": f"结构化数据查询失败: {structured_result.error_message}"}
-            
+
             structured_data = structured_result.data.get('processed_fields', {})
             logger.info(f"结构化数据查询完成，获得 {len(structured_data)} 个字段")
 
             # 第2阶段: 财务数据LLM+向量搜索分析  
             logger.info(f"第2阶段: 执行财务数据分析")
-            financial_result = await self.financial_data_capability.execute(
-                stock_code=stock_code,
-                context_data={"structured_data": structured_data}
-            )
+            financial_result = await self.financial_data_capability.execute(stock_code=stock_code,
+                context_data={"structured_data": structured_data})
 
             if not financial_result.success:
                 logger.warning(f"财务数据分析失败: {financial_result.error_message}")
@@ -339,10 +319,8 @@ class RightsIssueExpert(BaseExpertAgent):
 
             # 第3阶段: 流程结果LLM+向量搜索分析
             logger.info(f"第3阶段: 执行流程结果分析")
-            process_result = await self.process_result_capability.execute(
-                stock_code=stock_code,
-                context_data={"structured_data": structured_data}
-            )
+            process_result = await self.process_result_capability.execute(stock_code=stock_code,
+                context_data={"structured_data": structured_data})
 
             if not process_result.success:
                 logger.warning(f"流程结果分析失败: {process_result.error_message}")
@@ -353,19 +331,12 @@ class RightsIssueExpert(BaseExpertAgent):
 
             # 第4阶段: 综合汇总分析
             logger.info(f"第4阶段: 执行综合汇总分析")
-            summary_context = {
-                "structured_data": structured_data,
-                "financial_data": financial_data,
-                "process_data": process_data,
-                "structured_metadata": structured_result.metadata,
+            summary_context = {"structured_data": structured_data, "financial_data": financial_data,
+                "process_data": process_data, "structured_metadata": structured_result.metadata,
                 "financial_metadata": getattr(financial_result, 'metadata', {}),
-                "process_metadata": getattr(process_result, 'metadata', {})
-            }
+                "process_metadata": getattr(process_result, 'metadata', {})}
 
-            summary_result = await self.summary_capability.execute(
-                stock_code=stock_code,
-                context_data=summary_context
-            )
+            summary_result = await self.summary_capability.execute(stock_code=stock_code, context_data=summary_context)
 
             if not summary_result.success:
                 logger.warning(f"综合汇总分析失败: {summary_result.error_message}")
@@ -375,25 +346,15 @@ class RightsIssueExpert(BaseExpertAgent):
                 logger.info(f"综合汇总分析完成")
 
             # 构建最终结果
-            result = {
-                "analysis_summary": {
-                    "stock_code": stock_code,
-                    "company_name": structured_data.get("company_name", company_name),
-                    "analysis_time": datetime.now().isoformat(),
-                    "data_source": "4-Capability Modular Analysis",
-                    "capabilities_used": ["StructuredData", "FinancialData", "ProcessResult", "Summary"]
-                },
-                "structured_data": structured_data,
-                "financial_data": financial_data,
-                "process_data": process_data,
-                "final_report": final_report,
-                "capability_results": {
-                    "structured_success": structured_result.success,
+            result = {"analysis_summary": {"stock_code": stock_code,
+                "company_name": structured_data.get("company_name", company_name),
+                "analysis_time": datetime.now().isoformat(), "data_source": "4-Capability Modular Analysis",
+                "capabilities_used": ["StructuredData", "FinancialData", "ProcessResult", "Summary"]},
+                "structured_data": structured_data, "financial_data": financial_data, "process_data": process_data,
+                "final_report": final_report, "capability_results": {"structured_success": structured_result.success,
                     "financial_success": financial_result.success if financial_result else False,
                     "process_success": process_result.success if process_result else False,
-                    "summary_success": summary_result.success if summary_result else False
-                }
-            }
+                    "summary_success": summary_result.success if summary_result else False}}
             logger.info(f"模块化供股分析完成: {stock_code}")
             return result
 

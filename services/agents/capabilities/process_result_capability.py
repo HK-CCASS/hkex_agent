@@ -9,14 +9,14 @@
 """
 
 import logging
-from typing import Dict, List, Any, Optional
+from typing import Dict, List, Any
 
-from .base_capability import BaseCapability, CapabilityResult
-from ..utils.llm_service import LLMService
-from ..utils.prompt_manager import PromptManager, PromptType
 from services.tools.enhanced_vector_search_tool import EnhancedVectorSearchTool
 from services.tools.multipath_vector_search_tool import MultipathVectorSearchTool
 from services.utils import to_milvus_format
+from .base_capability import BaseCapability, CapabilityResult
+from ..utils.llm_service import LLMService
+from ..utils.prompt_manager import PromptManager
 
 logger = logging.getLogger(__name__)
 

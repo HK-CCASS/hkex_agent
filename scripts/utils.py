@@ -12,12 +12,12 @@
 版本: 1.0.0
 """
 
-import sys
 import logging
-from pathlib import Path
-from functools import wraps
-from typing import Callable, Any
+import sys
 from datetime import datetime
+from functools import wraps
+from pathlib import Path
+from typing import Callable, Any
 
 
 def setup_project_path():
@@ -33,11 +33,7 @@ def setup_project_path():
     return project_root
 
 
-def setup_logging(
-    level: int = logging.INFO,
-    include_file: bool = False,
-    file_prefix: str = "script"
-) -> logging.Logger:
+def setup_logging(level: int = logging.INFO, include_file: bool = False, file_prefix: str = "script") -> logging.Logger:
     """
     设置统一的日志配置
     
@@ -50,23 +46,21 @@ def setup_logging(
         logging.Logger: 配置好的logger
     """
     # 创建格式化器
-    formatter = logging.Formatter(
-        '%(asctime)s - %(name)s - %(levelname)s - %(message)s'
-    )
-    
+    formatter = logging.Formatter('%(asctime)s - %(name)s - %(levelname)s - %(message)s')
+
     # 配置根logger
     root_logger = logging.getLogger()
     root_logger.setLevel(level)
-    
+
     # 清除现有handlers
     for handler in root_logger.handlers[:]:
         root_logger.removeHandler(handler)
-    
+
     # 添加控制台handler
     console_handler = logging.StreamHandler(sys.stdout)
     console_handler.setFormatter(formatter)
     root_logger.addHandler(console_handler)
-    
+
     # 可选：添加文件handler
     if include_file:
         timestamp = datetime.now().strftime("%Y%m%d_%H%M%S")
@@ -74,7 +68,7 @@ def setup_logging(
         file_handler = logging.FileHandler(log_file)
         file_handler.setFormatter(formatter)
         root_logger.addHandler(file_handler)
-    
+
     return logging.getLogger(__name__)
 
 
@@ -89,6 +83,7 @@ def error_handler(default_return: Any = None, log_error: bool = True):
     Returns:
         装饰器函数
     """
+
     def decorator(func: Callable) -> Callable:
         @wraps(func)
         async def async_wrapper(*args, **kwargs):
@@ -99,7 +94,7 @@ def error_handler(default_return: Any = None, log_error: bool = True):
                     logger = logging.getLogger(func.__module__)
                     logger.error(f"{func.__name__}执行失败: {e}")
                 return default_return
-        
+
         @wraps(func)
         def sync_wrapper(*args, **kwargs):
             try:
@@ -109,14 +104,14 @@ def error_handler(default_return: Any = None, log_error: bool = True):
                     logger = logging.getLogger(func.__module__)
                     logger.error(f"{func.__name__}执行失败: {e}")
                 return default_return
-        
+
         # 根据函数类型返回相应的wrapper
         import asyncio
         if asyncio.iscoroutinefunction(func):
             return async_wrapper
         else:
             return sync_wrapper
-    
+
     return decorator
 
 
@@ -131,7 +126,7 @@ def format_duration(seconds: float) -> str:
         str: 格式化的时间字符串
     """
     if seconds < 1:
-        return f"{seconds*1000:.0f}ms"
+        return f"{seconds * 1000:.0f}ms"
     elif seconds < 60:
         return f"{seconds:.2f}s"
     else:
@@ -160,22 +155,18 @@ def truncate_text(text: str, max_length: int = 100, suffix: str = "...") -> str:
 # 常用常量
 class Constants:
     """脚本常量"""
-    
+
     # 默认股票代码列表
     DEFAULT_STOCK_CODES = ["00745", "02328", "01800"]
-    
+
     # 默认分析意图
-    DEFAULT_INTENTS = [
-        "分析供股详细信息",
-        "重点关注供股价格和折让情况", 
-        "分析供股后股本变化影响",
-        "查看包销商和认购结果"
-    ]
-    
+    DEFAULT_INTENTS = ["分析供股详细信息", "重点关注供股价格和折让情况", "分析供股后股本变化影响",
+        "查看包销商和认购结果"]
+
     # 结果文件配置
     RESULT_FILE_PREFIX = "llm_enhanced_result"
     LOG_FILE_PREFIX = "llm_enhanced_log"
-    
+
     # 显示配置
     MAX_PREVIEW_LENGTH = 1000
     MAX_KEYWORDS_DISPLAY = 10
@@ -196,9 +187,9 @@ def get_logger(name: str = None, level: int = logging.INFO) -> logging.Logger:
     """
     logger_name = name or __name__
     logger = logging.getLogger(logger_name)
-    
+
     if not logger.handlers:
         # 如果没有配置过，使用默认配置
         setup_logging(level)
-    
+
     return logger

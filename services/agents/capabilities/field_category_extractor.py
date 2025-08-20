@@ -113,7 +113,6 @@ class BaseFieldExtractor(ABC):
             # 第3步：解析LLM输出
             extracted_fields = self._parse_llm_output(llm_result.content)
 
-
             # 第4步：字段验证
             validated_fields = self._validate_fields(extracted_fields)
 
@@ -131,7 +130,8 @@ class BaseFieldExtractor(ABC):
             logger.error(f"{self.extractor_name}提取异常: {e}")
             return FieldExtractionResult(success=False, extractor_name=self.extractor_name, error_message=str(e))
 
-    async def _vector_search_documents(self, stock_code: str, context: Dict[str, Any], use_multipath: bool = True) -> List[Dict]:
+    async def _vector_search_documents(self, stock_code: str, context: Dict[str, Any], use_multipath: bool = True) -> \
+    List[Dict]:
         """
         向量搜索相关文档
         
@@ -149,9 +149,7 @@ class BaseFieldExtractor(ABC):
             if use_multipath:
                 # 使用多路径搜索，提供最强的字段覆盖保障
                 logger.info(f"{self.extractor_name}使用多路径搜索增强覆盖率")
-                results = await self.multipath_search.multipath_search(
-                    query=search_query,
-                    stock_code=stock_code,
+                results = await self.multipath_search.multipath_search(query=search_query, stock_code=stock_code,
                     document_types=["供股"],  # 专注供股相关文档
                     target_results=15,  # 正确的参数名
                     date_range_months=12  # 扩大时间范围确保覆盖
@@ -159,12 +157,10 @@ class BaseFieldExtractor(ABC):
             else:
                 # 使用标准增强搜索（原有方案）
                 logger.info(f"{self.extractor_name}使用标准增强搜索")
-                results = await self.vector_search.enhanced_search_with_rerank(
-                    query=search_query, 
-                    stock_code=stock_code, 
-                    top_k=15,  # 降低返回数量
+                results = await self.vector_search.enhanced_search_with_rerank(query=search_query,
+                    stock_code=stock_code, top_k=15,  # 降低返回数量
                     enable_rerank=True,  # 启用Qwen/Qwen3-Reranker-8B重排
-                    candidate_limit=30   # 降低候选文档数量以提升稳定性
+                    candidate_limit=30  # 降低候选文档数量以提升稳定性
                 )
 
             # 转换搜索结果
@@ -201,7 +197,7 @@ class BaseFieldExtractor(ABC):
             # 调用LLM服务
             from services.llm.siliconflow_chat import ChatMessage
             messages = [ChatMessage(role="system", content=self.system_prompt),
-                ChatMessage(role="user", content=user_prompt)]
+                        ChatMessage(role="user", content=user_prompt)]
             response = await self.llm_client.chat(messages=messages, temperature=0.1, max_tokens=8192)
 
             return response
@@ -218,14 +214,15 @@ class BaseFieldExtractor(ABC):
         if isinstance(search_results, list):
             for result in search_results:
                 converted.append({'content': getattr(result, 'content', ''),
-                    'relevance_score': getattr(result, 'final_score', getattr(result, 'relevance_score', 0.0)),
-                    'metadata': getattr(result, 'metadata', {})})
+                                  'relevance_score': getattr(result, 'final_score',
+                                                             getattr(result, 'relevance_score', 0.0)),
+                                  'metadata': getattr(result, 'metadata', {})})
         # 兼容老格式
         elif hasattr(search_results, 'results'):
             for result in search_results.results:
                 converted.append(
                     {'content': getattr(result, 'content', ''), 'relevance_score': getattr(result, 'final_score', 0.0),
-                        'metadata': getattr(result, 'metadata', {})})
+                     'metadata': getattr(result, 'metadata', {})})
 
         return converted
 
@@ -327,7 +324,7 @@ class FieldCategoryExtractor:
 
         # 初始化字段管理器
         self.field_manager = FieldCategoryManager()
-        
+
         # 搜索策略配置
         self.enable_multipath_search = enable_multipath_search
         logger.info(f"字段分类提取器初始化，多路径搜索: {'启用' if enable_multipath_search else '禁用'}")
@@ -349,10 +346,11 @@ class FieldCategoryExtractor:
 
         # 初始化所有8个专门提取器实例
         extractor_configs = [('basic_info', 'BasicInfoExtractor', 21),
-            ('stock_structure', 'StockStructureExtractor', 4), ('financial_data', 'FinancialDataExtractor', 6),
-            ('fund_usage', 'FundUsageExtractor', 4), ('ownership', 'OwnershipExtractor', 4),
-            ('timeline', 'TimelineExtractor', 4), ('rights_issue_result', 'RightsIssueResultExtractor', 7),
-            ('underwriting', 'UnderwritingExtractor', 5)]
+                             ('stock_structure', 'StockStructureExtractor', 4),
+                             ('financial_data', 'FinancialDataExtractor', 6), ('fund_usage', 'FundUsageExtractor', 4),
+                             ('ownership', 'OwnershipExtractor', 4), ('timeline', 'TimelineExtractor', 4),
+                             ('rights_issue_result', 'RightsIssueResultExtractor', 7),
+                             ('underwriting', 'UnderwritingExtractor', 5)]
 
         for name, class_name, field_count in extractor_configs:
             try:
@@ -396,7 +394,8 @@ class FieldCategoryExtractor:
 
             if not basic_result.success:
                 logger.error(f"基础信息提取失败：{basic_result.error_message}")
-                return {"success": False, "error": "基础信息提取失败，无法继续后续分析", "details": basic_result.error_message}
+                return {"success": False, "error": "基础信息提取失败，无法继续后续分析",
+                        "details": basic_result.error_message}
 
             basic_context = basic_result.extracted_fields
             logger.info(f"基础信息提取完成：{basic_result.fields_count}个字段")
@@ -434,7 +433,8 @@ class FieldCategoryExtractor:
             extraction_time = (end_time - start_time).total_seconds()
 
             # 生成最终结果
-            final_result = {'success': True, 'extraction_status': 'completed', 'extracted_fields': aggregated_result['fields'],
+            final_result = {'success': True, 'extraction_status': 'completed',
+                            'extracted_fields': aggregated_result['fields'],
                             'extraction_statistics': {'total_fields': 56, 'successful_fields': len(
                                 [v for v in aggregated_result['fields'].values() if v != "文档未提及"]),
                                                       'completeness_rate': quality_report.completeness_rate,
@@ -472,10 +472,12 @@ class FieldCategoryExtractor:
                 # 回退到模拟结果
                 logger.warning("BasicInfoExtractor未初始化，使用模拟结果")
                 return FieldExtractionResult(success=True, extractor_name="基础信息",
-                    extracted_fields={"股票代码": stock_code, "公司名称": "示例公司", "公告日期": "2024-01-15",
-                        "除权日": "2024-02-15", "供股价格（港元）": "2.50", "供股比例": "1供2", "现价（港元）": "3.20",
-                        "包销商": "示例投资银行", "最后接纳时间": "2024-02-10 16:00", "状态": "已完成"},
-                    fields_count=10, metadata={'extraction_time': datetime.now().isoformat()})
+                                             extracted_fields={"股票代码": stock_code, "公司名称": "示例公司",
+                                                               "公告日期": "2024-01-15", "除权日": "2024-02-15",
+                                                               "供股价格（港元）": "2.50", "供股比例": "1供2",
+                                                               "现价（港元）": "3.20", "包销商": "示例投资银行",
+                                                               "最后接纳时间": "2024-02-10 16:00", "状态": "已完成"},
+                                             fields_count=10, metadata={'extraction_time': datetime.now().isoformat()})
         except Exception as e:
             logger.error(f"基础信息提取异常: {e}")
             return FieldExtractionResult(success=False, extractor_name="基础信息", error_message=str(e))
@@ -485,8 +487,9 @@ class FieldCategoryExtractor:
         """分阶段执行专业组的LLM提取"""
 
         # 第一批：可以完全并行的6个组
-        first_batch_groups = ['stock_structure', 'financial_data', 'fund_usage', 'ownership', 'timeline', 'underwriting']
-        
+        first_batch_groups = ['stock_structure', 'financial_data', 'fund_usage', 'ownership', 'timeline',
+                              'underwriting']
+
         # 第一批并行执行
         logger.info(f"并行执行第一批6个专业组：{', '.join(first_batch_groups)}")
         first_batch_tasks = []
@@ -499,7 +502,7 @@ class FieldCategoryExtractor:
         # 整理第一批结果
         results = {}
         stock_structure_data = {}
-        
+
         for i, (group_name, _) in enumerate(first_batch_tasks):
             result = first_batch_results[i]
             if isinstance(result, Exception):
@@ -516,14 +519,14 @@ class FieldCategoryExtractor:
         logger.info("执行供股结果组（依赖股本结构数据）")
         enhanced_context = basic_context.copy()
         enhanced_context['stock_structure'] = stock_structure_data
-        
+
         rights_result_task = self._extract_single_group('rights_issue_result', stock_code, enhanced_context)
         rights_result = await rights_result_task
-        
+
         if isinstance(rights_result, Exception):
             logger.error(f"rights_issue_result组提取异常: {rights_result}")
             results['rights_issue_result'] = FieldExtractionResult(success=False, extractor_name='rights_issue_result',
-                                                                  error_message=str(rights_result))
+                                                                   error_message=str(rights_result))
         else:
             results['rights_issue_result'] = rights_result
 
@@ -542,25 +545,24 @@ class FieldCategoryExtractor:
                 if hasattr(extractor_instance, '_vector_search_documents'):
                     # 动态设置搜索策略
                     original_method = extractor_instance._vector_search_documents
-                    
+
                     async def enhanced_search_wrapper(stock_code_param, context_param, use_multipath=None):
                         # 使用配置的多路径搜索设置
                         actual_multipath = self.enable_multipath_search if use_multipath is None else use_multipath
                         return await original_method(stock_code_param, context_param, actual_multipath)
-                    
+
                     extractor_instance._vector_search_documents = enhanced_search_wrapper
 
                 # 使用真实的专门提取器进行字段提取
                 search_strategy = "多路径搜索" if self.enable_multipath_search else "标准增强搜索"
                 logger.info(f"使用真实提取器处理{group_name}组（{search_strategy}）")
-                
+
                 # 为供股结果提取器传递完整上下文用于计算
                 if group_name == 'rights_issue_result':
                     # 构建包含基础信息和股本结构的完整上下文
                     full_context = {
                         'basic_info': {k: v for k, v in basic_context.items() if k not in ['stock_structure']},
-                        'stock_structure': basic_context.get('stock_structure', {})
-                    }
+                        'stock_structure': basic_context.get('stock_structure', {})}
                     result = await extractor_instance.extract(stock_code, full_context)
                 else:
                     result = await extractor_instance.extract(stock_code, basic_context)
@@ -580,26 +582,29 @@ class FieldCategoryExtractor:
         # 模拟不同组的字段提取结果
         mock_results = {
             'stock_structure': {"供股前已发行股本（股）": "1,000,000,000", "供股后已发行股本（股）": "1,500,000,000",
-                "供股股份数量（股）": "500,000,000", "供股比例": "1供2", "改前每手股数": "1000", "改后每手股数": "2000"},
+                                "供股股份数量（股）": "500,000,000", "供股比例": "1供2", "改前每手股数": "1000",
+                                "改后每手股数": "2000"},
             'financial_data': {"供股前每股净资产（港元）": "2.80", "供股后每股净资产（港元）": "2.65",
-                "每股净资产摊薄额（港元）": "0.15", "募资总额（毛额，港元）": "1,250,000,000",
-                "发行费用（港元）": "50,000,000", "募资净额（港元）": "1,200,000,000"},
+                               "每股净资产摊薄额（港元）": "0.15", "募资总额（毛额，港元）": "1,250,000,000",
+                               "发行费用（港元）": "50,000,000", "募资净额（港元）": "1,200,000,000"},
             'fund_usage': {"资金用途": "扩展业务和技术研发", "投资方向": "技术创新和市场拓展",
-                "偿还债务金额（港元）": "300,000,000", "营运资金比例": "40.0%"},
+                           "偿还债务金额（港元）": "300,000,000", "营运资金比例": "40.0%"},
             'ownership': {"CCASS持股占比": "65.3%", "控股股东参与比例": "85.0%", "公众持股量": "25.0%",
-                "机构投资者占比": "15.2%"},
+                          "机构投资者占比": "15.2%"},
             'timeline': {"董事会批准日期": "2024-01-10", "股东大会批准日期": "2024-02-01",
-                "招股章程寄发日期": "2024-02-05", "权证/股证寄发日期": "2024-02-08", "股权登记日": "2024-02-15"},
-                        'rights_issue_result': {"有效接纳份数": "8,500份", "有效接纳股份数（股）": "425,000,000", "有效接纳占比": "85.0%",
-                                     "超额认购倍数": "无超额认购", "未获认购股份数（股）": "75,000,000", "未认购占比": "15.0%",
-                                     "未认购处理方式": "由包销商包销"},
+                         "招股章程寄发日期": "2024-02-05", "权证/股证寄发日期": "2024-02-08",
+                         "股权登记日": "2024-02-15"},
+            'rights_issue_result': {"有效接纳份数": "8,500份", "有效接纳股份数（股）": "425,000,000",
+                                    "有效接纳占比": "85.0%", "超额认购倍数": "无超额认购",
+                                    "未获认购股份数（股）": "75,000,000", "未认购占比": "15.0%",
+                                    "未认购处理方式": "由包销商包销"},
             'underwriting': {"承销股份数（股）": "500,000,000", "承销费率": "2.50%", "承销费金额（港元）": "31,250,000"}}
 
         mock_data = mock_results.get(group_name, {f"{group_name}_字段1": "示例值"})
 
         return FieldExtractionResult(success=True, extractor_name=group_name, extracted_fields=mock_data,
-            fields_count=len(mock_data),
-            metadata={'extraction_time': datetime.now().isoformat(), 'source': 'mock_data'})
+                                     fields_count=len(mock_data),
+                                     metadata={'extraction_time': datetime.now().isoformat(), 'source': 'mock_data'})
 
     async def _supplement_missing_fields(self, current_fields: Dict[str, Any], missing_fields: List[str],
                                          stock_code: str, basic_context: Dict[str, Any]) -> Dict[str, Any]:

@@ -4,11 +4,9 @@
 """
 
 import logging
-from typing import Dict, List, Any, Optional, Tuple
-from datetime import datetime
 import statistics
-from decimal import Decimal
-import json
+from datetime import datetime
+from typing import Dict, List, Any
 
 logger = logging.getLogger(__name__)
 

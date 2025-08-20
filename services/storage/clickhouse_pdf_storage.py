@@ -4,15 +4,13 @@ ClickHouse PDF存储器
 实现PDF文档元数据和chunks的双表存储机制
 """
 
-import logging
-import asyncio
-from typing import List, Dict, Any, Optional
-from datetime import datetime
 import hashlib
-import json
+import logging
+from datetime import datetime
+from typing import List, Dict, Any, Optional
 
-from services.tools.clickhouse_query_tool import ClickHouseQueryTool
 from services.document_processor.pdf_parser import DocumentMetadata, DocumentChunk
+from services.tools.clickhouse_query_tool import ClickHouseQueryTool
 
 logger = logging.getLogger(__name__)
 

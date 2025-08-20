@@ -311,7 +311,7 @@ class MultiAgentCoordinator:
             # 记录分析历史
             self.analysis_history.append(
                 {"timestamp": datetime.now().isoformat(), "action_type": action_type, "stock_code": stock_code,
-                    "status": "success" if "error" not in result else "failed"})
+                 "status": "success" if "error" not in result else "failed"})
 
             return result
 
@@ -336,15 +336,17 @@ class MultiAgentCoordinator:
             tasks = []
             for i, request in enumerate(analysis_requests):
                 task = self.manager.create_task(title=f"批量分析_{i + 1}_{request.get('action_type')}",
-                    description=f"分析{request.get('stock_code')}的{request.get('action_type')}事件",
-                    input_data=request, priority=TaskPriority.NORMAL)
+                                                description=f"分析{request.get('stock_code')}的{request.get('action_type')}事件",
+                                                input_data=request, priority=TaskPriority.NORMAL)
                 tasks.append(task)
 
             # 并发执行
             async def process_request(request):
                 return await self.analyze_corporate_action(action_type=request.get('action_type'),
-                    stock_code=request.get('stock_code'), company_name=request.get('company_name'),
-                    event_date=request.get('event_date'), additional_data=request.get('additional_data'))
+                                                           stock_code=request.get('stock_code'),
+                                                           company_name=request.get('company_name'),
+                                                           event_date=request.get('event_date'),
+                                                           additional_data=request.get('additional_data'))
 
             results = await asyncio.gather(*[process_request(req) for req in analysis_requests], return_exceptions=True)
 
@@ -419,11 +421,11 @@ class MultiAgentCoordinator:
             logger.info(f"使用工作流引擎分析: {action_type} - {stock_code}")
 
             result = await self.workflow_engine.execute_analysis(stock_code=stock_code, action_type=action_type,
-                company_name=company_name, event_date=event_date)
+                                                                 company_name=company_name, event_date=event_date)
 
             return {"analysis_type": "workflow", "action_type": action_type, "stock_code": stock_code,
-                "company_name": company_name, "event_date": event_date, "analysis_time": datetime.now().isoformat(),
-                "workflow_result": result, "analysis_status": result.get("workflow_status", "unknown")}
+                    "company_name": company_name, "event_date": event_date, "analysis_time": datetime.now().isoformat(),
+                    "workflow_result": result, "analysis_status": result.get("workflow_status", "unknown")}
 
         except Exception as e:
             logger.error(f"工作流分析失败: {e}")
@@ -452,8 +454,10 @@ class MultiAgentCoordinator:
             logger.info(f"使用自定义工作流引擎分析: {action_type} - {stock_code}")
 
             result = await self.custom_workflow_engine.execute_custom_workflow(stock_code=stock_code,
-                action_type=action_type, workflow_config=workflow_config, company_name=company_name,
-                event_date=event_date)
+                                                                               action_type=action_type,
+                                                                               workflow_config=workflow_config,
+                                                                               company_name=company_name,
+                                                                               event_date=event_date)
 
             # 清理结果，避免序列化问题
             clean_result = {}
@@ -470,8 +474,8 @@ class MultiAgentCoordinator:
                             continue
 
             return {"analysis_type": "custom_workflow", "action_type": action_type, "stock_code": stock_code,
-                "company_name": company_name, "event_date": event_date, "analysis_time": datetime.now().isoformat(),
-                "workflow_result": clean_result, "analysis_status": clean_result.get("workflow_status", "unknown")}
+                    "company_name": company_name, "event_date": event_date, "analysis_time": datetime.now().isoformat(),
+                    "workflow_result": clean_result, "analysis_status": clean_result.get("workflow_status", "unknown")}
 
         except Exception as e:
             logger.error(f"自定义工作流分析失败: {e}")
@@ -499,7 +503,8 @@ class MultiAgentCoordinator:
 
             # 1. 执行基础分析
             base_analysis = await self.comprehensive_analysis(action_type=action_type, stock_code=stock_code,
-                company_name=company_name, event_date=event_date, include_summary=True)
+                                                              company_name=company_name, event_date=event_date,
+                                                              include_summary=True)
 
             if "error" in base_analysis:
                 return base_analysis
@@ -508,7 +513,7 @@ class MultiAgentCoordinator:
             quality_report = await self.quality_controller.generate_quality_report(
                 analysis_results=base_analysis.get("result", {}),
                 context={"action_type": action_type, "stock_code": stock_code, "company_name": company_name,
-                    "event_date": event_date})
+                         "event_date": event_date})
 
             # 3. 检查质量是否达标
             is_quality_acceptable = quality_report.get("report_summary", {}).get("is_acceptable", False)
@@ -518,14 +523,15 @@ class MultiAgentCoordinator:
                 logger.warning(f"初次分析质量不达标，尝试重新分析: {stock_code}")
 
                 retry_analysis = await self.comprehensive_analysis(action_type=action_type, stock_code=stock_code,
-                    company_name=company_name, event_date=event_date, include_summary=True)
+                                                                   company_name=company_name, event_date=event_date,
+                                                                   include_summary=True)
 
                 if "error" not in retry_analysis:
                     # 重新评估质量
                     retry_quality_report = await self.quality_controller.generate_quality_report(
                         analysis_results=retry_analysis.get("result", {}),
                         context={"action_type": action_type, "stock_code": stock_code, "company_name": company_name,
-                            "event_date": event_date, "retry_attempt": True})
+                                 "event_date": event_date, "retry_attempt": True})
 
                     # 选择质量更好的结果
                     retry_score = retry_quality_report.get("report_summary", {}).get("overall_quality_score", 0.0)
@@ -537,11 +543,11 @@ class MultiAgentCoordinator:
                         logger.info(f"重新分析质量改善: {original_score:.3f} -> {retry_score:.3f}")
 
             return {"analysis_type": "quality_controlled", "action_type": action_type, "stock_code": stock_code,
-                "company_name": company_name, "event_date": event_date, "analysis_time": datetime.now().isoformat(),
-                "base_analysis": base_analysis.get("result", {}), "quality_report": quality_report,
-                "analysis_status": "completed",
-                "quality_status": "acceptable" if quality_report.get("report_summary", {}).get("is_acceptable",
-                                                                                               False) else "below_threshold"}
+                    "company_name": company_name, "event_date": event_date, "analysis_time": datetime.now().isoformat(),
+                    "base_analysis": base_analysis.get("result", {}), "quality_report": quality_report,
+                    "analysis_status": "completed",
+                    "quality_status": "acceptable" if quality_report.get("report_summary", {}).get("is_acceptable",
+                                                                                                   False) else "below_threshold"}
 
         except Exception as e:
             logger.error(f"质量控制分析失败: {e}")
@@ -575,31 +581,32 @@ class MultiAgentCoordinator:
             expert_knowledge[main_expert_type] = await self.knowledge_base.get_expert_knowledge(
                 expert_type=main_expert_type,
                 context={"action_type": action_type, "stock_code": stock_code, "company_name": company_name,
-                    "event_date": event_date})
+                         "event_date": event_date})
 
             # 市场专家知识
-            expert_knowledge["market"] = await self.knowledge_base.get_expert_knowledge(expert_type="market",
-                context={"action_type": action_type, "stock_code": stock_code, "company_name": company_name})
+            expert_knowledge["market"] = await self.knowledge_base.get_expert_knowledge(expert_type="market", context={
+                "action_type": action_type, "stock_code": stock_code, "company_name": company_name})
 
             # 2. 执行基础分析
             base_analysis = await self.comprehensive_analysis(action_type=action_type, stock_code=stock_code,
-                company_name=company_name, event_date=event_date, include_summary=True)
+                                                              company_name=company_name, event_date=event_date,
+                                                              include_summary=True)
 
             if "error" in base_analysis:
                 return base_analysis
 
             # 3. 知识增强处理
             enhanced_analysis = await self._enhance_analysis_with_knowledge(base_analysis.get("result", {}),
-                expert_knowledge)
+                                                                            expert_knowledge)
 
             # 4. 生成知识洞察
             knowledge_insights = await self._generate_knowledge_insights(expert_knowledge, action_type, stock_code)
 
             return {"analysis_type": "knowledge_enhanced", "action_type": action_type, "stock_code": stock_code,
-                "company_name": company_name, "event_date": event_date, "analysis_time": datetime.now().isoformat(),
-                "base_analysis": base_analysis.get("result", {}), "expert_knowledge": expert_knowledge,
-                "enhanced_analysis": enhanced_analysis, "knowledge_insights": knowledge_insights,
-                "analysis_status": "completed"}
+                    "company_name": company_name, "event_date": event_date, "analysis_time": datetime.now().isoformat(),
+                    "base_analysis": base_analysis.get("result", {}), "expert_knowledge": expert_knowledge,
+                    "enhanced_analysis": enhanced_analysis, "knowledge_insights": knowledge_insights,
+                    "analysis_status": "completed"}
 
         except Exception as e:
             logger.error(f"知识增强分析失败: {e}")
@@ -643,13 +650,15 @@ class MultiAgentCoordinator:
             if include_summary and 'summary' in self.experts:
                 summary_expert = self.experts['summary']
                 summary_analysis = await summary_expert.comprehensive_analysis(expert_analyses=expert_analyses,
-                    context={"action_type": action_type, "stock_code": stock_code, "company_name": company_name,
-                        "event_date": event_date})
+                                                                               context={"action_type": action_type,
+                                                                                        "stock_code": stock_code,
+                                                                                        "company_name": company_name,
+                                                                                        "event_date": event_date})
 
             return {"analysis_type": "comprehensive", "action_type": action_type, "stock_code": stock_code,
-                "company_name": company_name, "event_date": event_date, "analysis_time": datetime.now().isoformat(),
-                "expert_analyses": expert_analyses, "summary_analysis": summary_analysis,
-                "analysis_status": "completed"}
+                    "company_name": company_name, "event_date": event_date, "analysis_time": datetime.now().isoformat(),
+                    "expert_analyses": expert_analyses, "summary_analysis": summary_analysis,
+                    "analysis_status": "completed"}
 
         except Exception as e:
             logger.error(f"综合分析失败: {e}")
@@ -695,7 +704,7 @@ class MultiAgentCoordinator:
                     return {"error": str(e)}
 
             insight_results = await asyncio.gather(*[get_insight(insight_type) for insight_type in insight_types],
-                return_exceptions=True)
+                                                   return_exceptions=True)
 
             # 整合结果
             for i, insight_type in enumerate(insight_types):
@@ -706,7 +715,7 @@ class MultiAgentCoordinator:
                     insights[insight_type] = result
 
             return {"stock_code": stock_code, "analysis_time": datetime.now().isoformat(), "insights": insights,
-                "summary": await self._generate_insights_summary(insights)}
+                    "summary": await self._generate_insights_summary(insights)}
 
         except Exception as e:
             logger.error(f"获取市场洞察失败: {e}")
@@ -772,8 +781,8 @@ class MultiAgentCoordinator:
                     expert_health[expert_type] = {"status": "unhealthy", "error": str(e)}
 
             return {"coordinator_status": "running", "analysis_history_count": len(self.analysis_history),
-                "manager_status": manager_status, "expert_health": expert_health,
-                "timestamp": datetime.now().isoformat()}
+                    "manager_status": manager_status, "expert_health": expert_health,
+                    "timestamp": datetime.now().isoformat()}
 
         except Exception as e:
             logger.error(f"获取系统健康状态失败: {e}")
@@ -803,14 +812,15 @@ class MultiAgentCoordinator:
         return await expert.analyze_market_environment(stock_code, company_name)
 
     async def _enhance_analysis_with_knowledge(self, base_analysis: Dict[str, Any], expert_knowledge: Dict[str, Any]) -> \
-    Dict[str, Any]:
+            Dict[str, Any]:
         """用知识库增强分析"""
         try:
             enhanced_analysis = base_analysis.copy()
 
             # 添加知识增强标记
             enhanced_analysis["knowledge_enhancement"] = {"enabled": True,
-                "knowledge_sources": list(expert_knowledge.keys()), "enhancement_time": datetime.now().isoformat()}
+                                                          "knowledge_sources": list(expert_knowledge.keys()),
+                                                          "enhancement_time": datetime.now().isoformat()}
 
             # 增强专家分析
             if "expert_analyses" in enhanced_analysis:
@@ -819,17 +829,21 @@ class MultiAgentCoordinator:
                         # 添加相关知识
                         knowledge = expert_knowledge[expert_type]
                         analysis["knowledge_context"] = {"total_entries": knowledge.get("total_entries", 0),
-                            "knowledge_summary": knowledge.get("knowledge_summary", ""),
-                            "similar_cases": knowledge.get("similar_cases", [])[:3],  # 限制数量
-                            "key_insights": self._extract_key_insights_from_knowledge(knowledge)}
+                                                         "knowledge_summary": knowledge.get("knowledge_summary", ""),
+                                                         "similar_cases": knowledge.get("similar_cases", [])[:3],
+                                                         # 限制数量
+                                                         "key_insights": self._extract_key_insights_from_knowledge(
+                                                             knowledge)}
 
             # 增强汇总分析
             if "summary_analysis" in enhanced_analysis:
                 summary = enhanced_analysis["summary_analysis"]
                 if summary and "error" not in summary:
                     summary["knowledge_enhancement"] = {"knowledge_informed": True,
-                        "knowledge_confidence_boost": self._calculate_knowledge_confidence_boost(expert_knowledge),
-                        "cross_reference_validation": self._validate_with_knowledge(summary, expert_knowledge)}
+                                                        "knowledge_confidence_boost": self._calculate_knowledge_confidence_boost(
+                                                            expert_knowledge),
+                                                        "cross_reference_validation": self._validate_with_knowledge(
+                                                            summary, expert_knowledge)}
 
             return enhanced_analysis
 
@@ -838,19 +852,20 @@ class MultiAgentCoordinator:
             return base_analysis
 
     async def _generate_knowledge_insights(self, expert_knowledge: Dict[str, Any], action_type: str, stock_code: str) -> \
-    Dict[str, Any]:
+            Dict[str, Any]:
         """生成知识洞察"""
         try:
             insights = {"knowledge_coverage": {}, "historical_patterns": [], "market_context": {},
-                "risk_indicators": [], "success_factors": [], "attention_points": []}
+                        "risk_indicators": [], "success_factors": [], "attention_points": []}
 
             # 分析知识覆盖度
             for expert_type, knowledge in expert_knowledge.items():
                 if knowledge and "error" not in knowledge:
                     insights["knowledge_coverage"][expert_type] = {"entries_count": knowledge.get("total_entries", 0),
-                        "coverage_level": "high" if knowledge.get("total_entries",
-                                                                  0) > 10 else "medium" if knowledge.get(
-                            "total_entries", 0) > 5 else "low"}
+                                                                   "coverage_level": "high" if knowledge.get(
+                                                                       "total_entries",
+                                                                       0) > 10 else "medium" if knowledge.get(
+                                                                       "total_entries", 0) > 5 else "low"}
 
             # 提取历史模式
             insights["historical_patterns"] = await self._extract_historical_patterns(expert_knowledge, action_type)
@@ -906,7 +921,7 @@ class MultiAgentCoordinator:
     def _validate_with_knowledge(self, summary: Dict[str, Any], expert_knowledge: Dict[str, Any]) -> Dict[str, Any]:
         """用知识验证分析结果"""
         return {"validation_status": "passed", "knowledge_consistency": "high", "contradictions_found": 0,
-            "validation_notes": "分析结果与历史知识基本一致"}
+                "validation_notes": "分析结果与历史知识基本一致"}
 
     async def _extract_historical_patterns(self, expert_knowledge: Dict[str, Any], action_type: str) -> List[
         Dict[str, Any]]:
@@ -919,7 +934,8 @@ class MultiAgentCoordinator:
                     cases = knowledge["similar_cases"]
                     if len(cases) >= 3:
                         patterns.append({"pattern_type": f"{expert_type}_historical", "sample_size": len(cases),
-                            "pattern_description": f"基于 {len(cases)} 个历史案例的模式分析", "confidence": "medium"})
+                                         "pattern_description": f"基于 {len(cases)} 个历史案例的模式分析",
+                                         "confidence": "medium"})
 
         except Exception as e:
             logger.error(f"历史模式提取失败: {e}")
@@ -948,8 +964,8 @@ class MultiAgentCoordinator:
         for expert_type, knowledge in expert_knowledge.items():
             if knowledge and knowledge.get("total_entries", 0) > 0:
                 risk_indicators.append({"indicator_type": f"{expert_type}_historical_risk",
-                    "description": f"基于{expert_type}历史案例的风险评估", "severity": "low",
-                    "source": "knowledge_base"})
+                                        "description": f"基于{expert_type}历史案例的风险评估", "severity": "low",
+                                        "source": "knowledge_base"})
 
         return risk_indicators
 
@@ -984,9 +1000,9 @@ class MultiAgentCoordinator:
         """生成洞察摘要"""
         try:
             summary = {"total_insights": len(insights),
-                "successful_insights": len([i for i in insights.values() if "error" not in i]),
-                "failed_insights": len([i for i in insights.values() if "error" in i]), "key_findings": [],
-                "recommendations": []}
+                       "successful_insights": len([i for i in insights.values() if "error" not in i]),
+                       "failed_insights": len([i for i in insights.values() if "error" in i]), "key_findings": [],
+                       "recommendations": []}
 
             # 提取关键发现
             for insight_type, insight_data in insights.items():

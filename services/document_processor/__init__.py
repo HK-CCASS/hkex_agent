@@ -3,8 +3,8 @@
 """
 
 from .pdf_parser import HKEXPDFParser, DocumentChunk, DocumentMetadata
-from .vectorizer import DocumentVectorizer
 from .pipeline import DocumentProcessingPipeline, create_progress_logger
+from .vectorizer import DocumentVectorizer
 
 __all__ = [
     "HKEXPDFParser",
