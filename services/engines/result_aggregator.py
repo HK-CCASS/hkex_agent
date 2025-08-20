@@ -9,15 +9,14 @@
 """
 
 import logging
-from typing import Dict, List, Any, Optional, Tuple
 from dataclasses import dataclass
 from datetime import datetime
-import json
+from typing import Dict, List, Any
 
-from .async_retrieval_engine import RetrievalResult
-from .async_rerank_engine import RerankEngineResult
-from .async_extraction_engine import ExtractionEngineResult
 from config.field_categories.field_category_manager import get_field_manager, FieldCategoryManager
+from .async_extraction_engine import ExtractionEngineResult
+from .async_rerank_engine import RerankEngineResult
+from .async_retrieval_engine import RetrievalResult
 
 logger = logging.getLogger(__name__)
 

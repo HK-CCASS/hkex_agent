@@ -4,13 +4,12 @@ SiliconFlow 嵌入服务客户端
 """
 
 import asyncio
-import httpx
-import time
-from typing import List, Optional, Dict, Any, Union
-from dataclasses import dataclass
 import logging
+from dataclasses import dataclass
+from typing import List, Optional, Dict
+
+import httpx
 from asyncio_throttle import Throttler
-import json
 
 from config.settings import settings
 

@@ -5,14 +5,13 @@
 
 import asyncio
 import logging
-from typing import List, Dict, Any, Optional, Generator
-from pathlib import Path
 import time
-from datetime import datetime
+from pathlib import Path
+from typing import List, Dict, Any, Optional
 
-from .pdf_parser import HKEXPDFParser, DocumentMetadata, DocumentChunk
-from .vectorizer import DocumentVectorizer
 from config.settings import settings
+from .pdf_parser import HKEXPDFParser
+from .vectorizer import DocumentVectorizer
 
 logger = logging.getLogger(__name__)
 

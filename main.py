@@ -27,18 +27,17 @@ HKEX 多Agent分析系统 - FastAPI 主应用
 """
 
 import logging
-import asyncio
 from contextlib import asynccontextmanager
 from datetime import datetime
 from typing import Dict, Any, List, Optional
 
-from fastapi import FastAPI, HTTPException, BackgroundTasks, Depends
+import uvicorn
+from fastapi import FastAPI, HTTPException, Depends
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
-import uvicorn
 
-from services.agents.multi_agent_coordinator import MultiAgentCoordinator
 from config.settings import get_settings
+from services.agents.multi_agent_coordinator import MultiAgentCoordinator
 
 # 配置日志 - 强制设置确保INFO级别输出
 logging.basicConfig(

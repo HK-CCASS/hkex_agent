@@ -44,15 +44,15 @@ Space Complexity: O(batch_size * vector_dim) 受批处理大小和向量维度�
 
 import asyncio
 import logging
-from typing import List, Dict, Any, Optional
-from datetime import datetime
 import time
 import uuid
+from datetime import datetime
+from typing import List, Dict, Any
 
+from config.settings import settings
 from services.embeddings import get_embedding_client
 from services.milvus import get_collection_manager
 from .pdf_parser import DocumentChunk, DocumentMetadata
-from config.settings import settings
 
 logger = logging.getLogger(__name__)
 

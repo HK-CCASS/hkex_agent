@@ -26,10 +26,10 @@
 版本: 2.0.0
 """
 
-from pydantic_settings import BaseSettings
-from typing import Optional, List
-import os
 from pathlib import Path
+from typing import Optional, List
+
+from pydantic_settings import BaseSettings
 
 
 class Settings(BaseSettings):
@@ -82,6 +82,14 @@ class Settings(BaseSettings):
     redis_port: int = 6380
     redis_password: Optional[str] = None
     redis_db: int = 0
+    
+    # CCASS 数据库配置 - MySQL数据库连接
+    ccass_host: str = "192.168.6.207"
+    ccass_port: int = 3306
+    ccass_user: str = "ma1688"
+    ccass_password: str = "ma1688"  # 通过环境变量设置: CCASS_PASSWORD
+    ccass_database: str = "ccass"
+    ccass_charset: str = "utf8mb4"
     
     # API 配置 - FastAPI服务器设置
     api_host: str = "0.0.0.0"

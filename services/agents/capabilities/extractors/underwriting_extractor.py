@@ -14,7 +14,7 @@
 
 import logging
 import re
-from typing import List
+
 from ..field_category_extractor import BaseFieldExtractor
 
 logger = logging.getLogger(__name__)
@@ -48,6 +48,11 @@ class UnderwritingExtractor(BaseFieldExtractor):
 2. 承销费率：承销商收取的承销费率（百分比）
 3. 承销费金额（港元）：承销商收取的承销费总金额
 
+数据源优化：
+- 系统已集成ClickHouse数据库"包销商"字段进行智能预判断
+- 若数据库显示无包销商（空值、"-"、"无"等），所有字段直接输出"不适用"
+- 若数据库显示有包销商，则正常进行LLM提取分析
+
 专业要求：
 1. 股份数使用千分位分隔符并包含"股"单位
 2. 费率使用百分比格式，保留2位小数
@@ -76,6 +81,7 @@ class UnderwritingExtractor(BaseFieldExtractor):
 - 金额使用千分位分隔符并含"港元"
 
 特殊情况：
+- 优先基于ClickHouse数据库"包销商"字段判断
 - 如发现"非包销"、"不设包销"等，所有字段输出"不适用"
 
 输出格式：严格按照字段名称输出，包含正确单位，一行一个字段。
@@ -85,14 +91,19 @@ class UnderwritingExtractor(BaseFieldExtractor):
         """加载承销信息召回查询关键词（增强版）"""
         return "承销 包销 费率 佣金 股份数 金额 港元 underwriting 承销商 包销商 承销费 包销费 承销安排 承销协议 承销服务"
     
-    def _validate_specific_field(self, field_name: str, field_value: str) -> str:
+    def _validate_specific_field(self, field_name: str, field_value: str, context: dict = None) -> str:
         """承销信息字段的特定验证"""
+        # 优先检查ClickHouse包销商字段判断是否为非包销情况
+        if context and self._has_no_underwriter_from_clickhouse(context):
+            return "无包销"
+        
+        # 如果ClickHouse没有明确指示无包销商，但LLM未提取到信息，仍返回"文档未提及"
         if field_value == "文档未提及":
             return field_value
         
         # 检查是否为非包销情况
         if self._is_non_underwritten(field_value):
-            return "不适用"
+            return "无包销"
         
         # 承销股份数验证
         if "承销股份数" in field_name:
@@ -114,23 +125,73 @@ class UnderwritingExtractor(BaseFieldExtractor):
         
         return field_value
     
+    def _has_no_underwriter_from_clickhouse(self, context: dict) -> bool:
+        """
+        基于ClickHouse包销商字段判断是否无承销商
+        
+        Args:
+            context: 上下文数据，包含ClickHouse基础信息
+            
+        Returns:
+            bool: True表示无承销商，False表示有承销商或无法确定
+        """
+        try:
+            # 从上下文获取基础信息
+            basic_info = context.get('basic_info', {})
+            underwriter = basic_info.get('包销商') or basic_info.get('underwriter', '')
+            
+            if not underwriter:
+                logger.debug("ClickHouse包销商字段为空，判定为无承销商")
+                return True
+            
+            # 去除空白字符
+            underwriter_clean = underwriter.strip()
+            
+            # 空字符串判断
+            if not underwriter_clean:
+                logger.debug("ClickHouse包销商字段为空白，判定为无承销商")
+                return True
+            
+            # 无效值过滤
+            underwriter_lower = underwriter_clean.lower()
+            invalid_values = {
+                '无', 'n/a', 'na', 'nil', '非包销', '无包销', 
+                '不设包销', '非承销', '不适用', 'not applicable',
+                'not underwritten', 'no underwriting', '-'
+            }
+            
+            if underwriter_lower in invalid_values:
+                logger.debug(f"ClickHouse包销商字段为无效值: {underwriter_clean}，判定为无承销商")
+                return True
+            
+            logger.debug(f"ClickHouse包销商字段有效: {underwriter_clean}，判定为有承销商")
+            return False
+            
+        except Exception as e:
+            logger.warning(f"ClickHouse包销商字段判断异常: {e}，使用其他方式判断")
+            return False
+    
     def _is_non_underwritten(self, value: str) -> bool:
         """检查是否为非包销情况"""
         value_lower = value.lower()
         non_underwritten_keywords = [
             '非包销', '无包销', '不设包销', '非承销',
             'not underwritten', 'no underwriting', 
-            '不适用', 'n/a', 'nil'
+            '不适用', 'n/a', 'nil','-'
         ]
         
         return any(keyword in value_lower for keyword in non_underwritten_keywords)
     
-    def _format_underwriting_shares(self, value: str) -> str:
+    def _format_underwriting_shares(self, value: str, context: dict = None) -> str:
         """格式化承销股份数"""
         try:
+            # 优先检查ClickHouse包销商字段
+            if context and self._has_no_underwriter_from_clickhouse(context):
+                return "无包销"
+            
             # 检查非包销情况
             if self._is_non_underwritten(value):
-                return "不适用"
+                return "无包销"
             
             # 提取数字部分
             clean_value = re.sub(r'[^\d.]', '', value)
@@ -157,12 +218,16 @@ class UnderwritingExtractor(BaseFieldExtractor):
         except (ValueError, IndexError):
             return value
     
-    def _format_underwriting_rate(self, value: str) -> str:
+    def _format_underwriting_rate(self, value: str, context: dict = None) -> str:
         """格式化承销费率"""
         try:
+            # 优先检查ClickHouse包销商字段
+            if context and self._has_no_underwriter_from_clickhouse(context):
+                return "无包销"
+            
             # 检查非包销情况
             if self._is_non_underwritten(value):
-                return "不适用"
+                return "无包销"
             
             # 提取数字部分
             numbers = re.findall(r'[\d.]+', value)
@@ -188,12 +253,16 @@ class UnderwritingExtractor(BaseFieldExtractor):
                 return f"{value}%"
             return value
     
-    def _format_underwriting_amount(self, value: str) -> str:
+    def _format_underwriting_amount(self, value: str, context: dict = None) -> str:
         """格式化承销费金额"""
         try:
+            # 优先检查ClickHouse包销商字段
+            if context and self._has_no_underwriter_from_clickhouse(context):
+                return "无包销"
+            
             # 检查非包销情况
             if self._is_non_underwritten(value):
-                return "不适用"
+                return "无包销"
             
             # 提取数字部分
             clean_value = re.sub(r'[^\d.]', '', value)

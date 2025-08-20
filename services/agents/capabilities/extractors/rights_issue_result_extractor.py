@@ -20,9 +20,9 @@
 版本: 1.0.0
 """
 
-from typing import Dict, Any
-from services.agents.capabilities.field_category_extractor import BaseFieldExtractor
 import logging
+
+from services.agents.capabilities.field_category_extractor import BaseFieldExtractor
 
 
 class RightsIssueResultExtractor(BaseFieldExtractor):

@@ -3,10 +3,10 @@ CSV数据加载脚本
 用于加载事件CSV数据到ClickHouse数据库
 """
 
-import sys
+import argparse
 import asyncio
 import logging
-import argparse
+import sys
 from pathlib import Path
 
 # 添加项目根目录到Python路径

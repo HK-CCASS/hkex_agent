@@ -3,11 +3,10 @@
 
 财务组3：资金用途LLM提取器，专门提取募集资金的具体用途和投资方向信息。
 
-目标字段（4个）：
+目标字段（3个）：
 - 资金用途
 - 投资方向
 - 偿还债务金额（港元）
-- 营运资金比例
 
 作者: HKEX分析团队
 版本: 1.0.0
@@ -15,7 +14,7 @@
 
 import logging
 import re
-from typing import List
+
 from ..field_category_extractor import BaseFieldExtractor
 
 logger = logging.getLogger(__name__)
@@ -34,7 +33,6 @@ class FundUsageExtractor(BaseFieldExtractor):
             "资金用途",
             "投资方向",
             "偿还债务金额（港元）",
-            "营运资金比例"
         ]
         
         super().__init__("资金用途", target_fields)
@@ -49,13 +47,11 @@ class FundUsageExtractor(BaseFieldExtractor):
 1. 资金用途：募集资金的具体用途说明（详细描述）
 2. 投资方向：募集资金的主要投资方向（概括性描述）
 3. 偿还债务金额（港元）：用于偿还债务的资金金额
-4. 营运资金比例：用作营运资金的资金比例
 
 专业要求：
 1. 资金用途：提供详细的文字描述，不超过300字
 2. 投资方向：概括性描述主要投资领域
 3. 偿还债务金额：具体金额，港元单位，使用千分位分隔符
-4. 营运资金比例：百分比格式，保留1位小数
 
 常见用途类型：
 - 业务扩展和发展
@@ -95,13 +91,7 @@ class FundUsageExtractor(BaseFieldExtractor):
             formatted_amount = self._format_debt_amount(field_value)
             if formatted_amount:
                 return formatted_amount
-        
-        # 营运资金比例验证
-        elif "营运资金比例" in field_name:
-            formatted_percentage = self._format_percentage(field_value)
-            if formatted_percentage:
-                return formatted_percentage
-        
+
         # 资金用途文本长度控制
         elif field_name == "资金用途":
             if len(field_value) > 300:

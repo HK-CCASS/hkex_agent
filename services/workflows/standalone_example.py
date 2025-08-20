@@ -9,11 +9,9 @@
 版本: 1.0.0
 """
 
-import asyncio
 import logging
-import sys
 import os
-from typing import Dict, Any
+import sys
 
 # 添加项目根目录到路径
 project_root = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))

@@ -4,19 +4,16 @@ Milvus集合管理器
 """
 
 import logging
-from typing import List, Dict, Any, Optional, Tuple
 import warnings
+from typing import List, Dict, Any, Optional
 
 # 抑制 protobuf 兼容性警告
 warnings.filterwarnings('ignore', category=UserWarning, module='google.protobuf.runtime_version')
 
 from pymilvus import (
     connections, Collection, FieldSchema, CollectionSchema, DataType,
-    utility, Index
+    utility
 )
-import numpy as np
-from datetime import datetime
-import json
 
 from config.settings import settings
 

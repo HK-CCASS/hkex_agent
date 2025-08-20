@@ -24,9 +24,9 @@ from datetime import datetime
 from typing import Dict, List, Any, Optional
 
 from services.agents.base_agent import BaseExpertAgent, AgentCapability, AgentTask, AgentRole
+from services.llm.siliconflow_chat import SiliconFlowChatClient, ChatMessage
 from services.tools import ClickHouseQueryTool
 from services.tools.enhanced_vector_search_tool import EnhancedVectorSearchTool
-from services.llm.siliconflow_chat import SiliconFlowChatClient, ChatMessage
 from services.utils import to_clickhouse_format, to_milvus_format
 
 logger = logging.getLogger(__name__)
@@ -80,26 +80,12 @@ class PlacementExpert(BaseExpertAgent):
     @property
     def capabilities(self) -> List[AgentCapability]:
         """返回简化版Agent的能力列表"""
-        return [
-            AgentCapability(
-                name="数据查询",
-                description="从ClickHouse查询配股结构化数据",
-                input_types=["stock_code", "date_range"],
-                output_types=["structured_data"]
-            ),
-            AgentCapability(
-                name="文档搜索",
-                description="搜索相关配股文档和公告",
-                input_types=["stock_code", "company_name"],
-                output_types=["relevant_documents"]
-            ),
-            AgentCapability(
-                name="AI分析",
-                description="基于数据和文档进行LLM分析",
-                input_types=["structured_data", "documents"],
-                output_types=["analysis_result"]
-            )
-        ]
+        return [AgentCapability(name="数据查询", description="从ClickHouse查询配股结构化数据",
+            input_types=["stock_code", "date_range"], output_types=["structured_data"]),
+            AgentCapability(name="文档搜索", description="搜索相关配股文档和公告",
+                input_types=["stock_code", "company_name"], output_types=["relevant_documents"]),
+            AgentCapability(name="AI分析", description="基于数据和文档进行LLM分析",
+                input_types=["structured_data", "documents"], output_types=["analysis_result"])]
 
     @property
     def system_prompt(self) -> str:
@@ -119,20 +105,15 @@ class PlacementExpert(BaseExpertAgent):
         try:
             logger.info(f"配股专家Agent(简化版)开始处理任务: {task.title}")
             input_data = task.input_data or {}
-            
-            return await self.analyze_placement(
-                stock_code=input_data.get("stock_code"),
-                company_name=input_data.get("company_name"),
-                announcement_date=input_data.get("announcement_date")
-            )
+
+            return await self.analyze_placement(stock_code=input_data.get("stock_code"),
+                company_name=input_data.get("company_name"), announcement_date=input_data.get("announcement_date"))
         except Exception as e:
             logger.error(f"任务处理失败: {e}")
             return {"error": f"任务处理失败: {str(e)}"}
 
-    async def analyze_placement(self, 
-                              stock_code: str, 
-                              company_name: str = None, 
-                              announcement_date: str = None) -> Dict[str, Any]:
+    async def analyze_placement(self, stock_code: str, company_name: str = None, announcement_date: str = None) -> Dict[
+        str, Any]:
         """
         分析配股事件 - 简化版主要分析方法
         
@@ -145,7 +126,7 @@ class PlacementExpert(BaseExpertAgent):
             配股分析结果
         """
         logger.info(f"开始分析配股: {stock_code}")
-        
+
         # 1. 获取ClickHouse结构化数据
         structured_data = await self._get_placement_data(stock_code, announcement_date)
         if not structured_data:
@@ -154,22 +135,15 @@ class PlacementExpert(BaseExpertAgent):
 
         # 2. 获取相关文档上下文
         documents_context = await self._get_documents_context(stock_code, company_name)
-        
+
         # 3. LLM分析
         ai_analysis_result = await self.llm_analysis(structured_data, documents_context)
 
-        return {
-            "analysis_summary": {
-                "stock_code": stock_code,
-                "company_name": structured_data.get("company_name", company_name),
-                "analysis_time": datetime.now().isoformat(),
-                "data_source": "ClickHouse + VectorSearch",
-                "documents_found": documents_context.get("related_documents", 0)
-            },
-            "structured_data": structured_data,
-            "related_documents_count": documents_context.get("related_documents", 0),
-            "ai_analysis": ai_analysis_result
-        }
+        return {"analysis_summary": {"stock_code": stock_code,
+            "company_name": structured_data.get("company_name", company_name),
+            "analysis_time": datetime.now().isoformat(), "data_source": "ClickHouse + VectorSearch",
+            "documents_found": documents_context.get("related_documents", 0)}, "structured_data": structured_data,
+            "related_documents_count": documents_context.get("related_documents", 0), "ai_analysis": ai_analysis_result}
 
     async def _get_placement_data(self, stock_code: str, announcement_date: str = None) -> Optional[Dict[str, Any]]:
         """
@@ -185,42 +159,41 @@ class PlacementExpert(BaseExpertAgent):
         try:
             # 格式化股票代码
             formatted_code = to_clickhouse_format(stock_code)
-            
+
             # 构建查询条件
             base_query = """
-            SELECT 
-                stock_code,
-                company_name,
-                announcement_date,
-                placement_price,
-                placement_price_premium_text,
-                placement_price_premium,
-                new_shares_ratio,
-                current_price,
-                current_price_premium_text,
-                current_price_premium,
-                placement_agent,
-                authorization_method,
-                placement_method,
-                completion_date,
-                status,
-                created_at,
-                updated_at
-            FROM placement
-            WHERE stock_code = %(stock_code)s
-            """
-            
+                         SELECT stock_code,
+                                company_name,
+                                announcement_date,
+                                placement_price,
+                                placement_price_premium_text,
+                                placement_price_premium,
+                                new_shares_ratio,
+                                current_price,
+                                current_price_premium_text,
+                                current_price_premium,
+                                placement_agent,
+                                authorization_method,
+                                placement_method,
+                                completion_date,
+                                status,
+                                created_at,
+                                updated_at
+                         FROM placement
+                         WHERE stock_code = %(stock_code)s \
+                         """
+
             params = {"stock_code": formatted_code}
-            
+
             # 如果提供了公告日期，添加日期条件
             if announcement_date:
                 base_query += " AND announcement_date = %(announcement_date)s"
                 params["announcement_date"] = announcement_date
-            
+
             base_query += " ORDER BY announcement_date DESC LIMIT 1"
-            
+
             result = await self.db_tool.execute_query(base_query, params)
-            
+
             if result.success and result.data:
                 placement_data = result.data[0]
                 logger.info(f"成功获取配股数据: {stock_code}")
@@ -228,7 +201,7 @@ class PlacementExpert(BaseExpertAgent):
             else:
                 logger.warning(f"ClickHouse中未找到配股数据: {stock_code}")
                 return None
-                
+
         except Exception as e:
             logger.error(f"查询配股数据失败: {e}")
             return None
@@ -247,74 +220,49 @@ class PlacementExpert(BaseExpertAgent):
         try:
             # 格式化股票代码为Milvus格式
             milvus_stock_code = to_milvus_format(stock_code)
-            
+
             # 构建搜索查询
-            search_queries = [
-                f"{milvus_stock_code} 配股",
-                f"{stock_code} 配股",
-                f"{milvus_stock_code} 配售股份"
-            ]
-            
+            search_queries = [f"{milvus_stock_code} 配股", f"{stock_code} 配股", f"{milvus_stock_code} 配售股份"]
+
             if company_name:
-                search_queries.extend([
-                    f"{company_name} 配股",
-                    f"{company_name} 配售"
-                ])
-            
+                search_queries.extend([f"{company_name} 配股", f"{company_name} 配售"])
+
             all_documents = []
             unique_docs = {}
-            
+
             # 执行多轮搜索
             for query in search_queries:
                 try:
-                    search_results = await self.search_tool.enhanced_search(
-                        query=query,
-                        stock_code=milvus_stock_code,
-                        document_types=["配股", "配售", "股权发行", "公告及通告"],
-                        top_k=50,
-                        score_threshold=0.3
-                    )
-                    
+                    search_results = await self.search_tool.enhanced_search(query=query, stock_code=milvus_stock_code,
+                        document_types=["配股", "配售", "股权发行", "公告及通告"], top_k=50, score_threshold=0.3)
+
                     if search_results:
                         all_documents.extend(search_results)
-                        
+
                 except Exception as e:
                     logger.warning(f"搜索查询失败: {query} - {e}")
                     continue
-            
+
             # 去重并保留最相关的文档
             for doc in all_documents:
                 doc_id = doc.metadata.get("id", f"{doc.metadata.get('source', 'unknown')}_{hash(doc.content[:100])}")
                 if doc_id not in unique_docs:
-                    unique_docs[doc_id] = {
-                        "content": doc.content[:800],  # 限制内容长度
-                        "relevance_score": doc.relevance_score,
-                        "document_type": doc.metadata.get("document_type"),
-                        "source": doc.metadata.get("source")
-                    }
-            
+                    unique_docs[doc_id] = {"content": doc.content[:800],  # 限制内容长度
+                        "relevance_score": doc.relevance_score, "document_type": doc.metadata.get("document_type"),
+                        "source": doc.metadata.get("source")}
+
             final_documents = list(unique_docs.values())[:50]  # 最多保留50个文档
-            
+
             logger.info(f"文档搜索完成，获得 {len(final_documents)} 个相关文档")
-            
-            return {
-                "documents": final_documents,
-                "related_documents": len(final_documents),
-                "search_queries": search_queries
-            }
-            
+
+            return {"documents": final_documents, "related_documents": len(final_documents),
+                "search_queries": search_queries}
+
         except Exception as e:
             logger.error(f"文档搜索失败: {e}")
-            return {
-                "documents": [],
-                "related_documents": 0,
-                "search_queries": [],
-                "error": str(e)
-            }
+            return {"documents": [], "related_documents": 0, "search_queries": [], "error": str(e)}
 
-    async def llm_analysis(self, 
-                          structured_data: Dict[str, Any], 
-                          documents_context: Dict[str, Any]) -> str:
+    async def llm_analysis(self, structured_data: Dict[str, Any], documents_context: Dict[str, Any]) -> str:
         """
         使用LLM进行配股分析
         
@@ -328,10 +276,10 @@ class PlacementExpert(BaseExpertAgent):
         try:
             # 格式化结构化数据
             data_summary = self._format_structured_data(structured_data)
-            
+
             # 格式化文档上下文
             docs_summary = self._format_documents_context(documents_context)
-            
+
             # 构建分析提示
             prompt = f"""
 请基于以下配股信息进行专业分析，并在分析前先输出 ClickHouse 格式的结构化数据表格（表头使用中文名，字段顺序与下方一致）。
@@ -363,20 +311,18 @@ class PlacementExpert(BaseExpertAgent):
 - 分析部分仅输出文字，不包含表格
 """
 
-            messages = [
-                ChatMessage(role="system", content=self._system_prompt),
-                ChatMessage(role="user", content=prompt)
-            ]
-            
+            messages = [ChatMessage(role="system", content=self._system_prompt),
+                ChatMessage(role="user", content=prompt)]
+
             response = await self.llm_client.chat(messages)
-            
+
             if response and response.content:
                 logger.info("LLM分析完成")
                 return response.content.strip()
             else:
                 logger.warning("LLM分析返回空结果")
                 return "分析失败：LLM未返回有效结果"
-                
+
         except Exception as e:
             logger.error(f"LLM分析失败: {e}")
             return f"分析失败：{str(e)}"
@@ -385,19 +331,17 @@ class PlacementExpert(BaseExpertAgent):
         """格式化结构化数据为可读格式"""
         if not data:
             return "无结构化数据"
-        
-        key_fields = [
-            "stock_code", "company_name", "announcement_date",
-            "placement_price", "placement_price_premium_text", "placement_price_premium", 
-            "new_shares_ratio", "current_price", "current_price_premium_text", "current_price_premium",
-            "placement_agent", "authorization_method", "placement_method", "completion_date", "status"
-        ]
-        
+
+        key_fields = ["stock_code", "company_name", "announcement_date", "placement_price",
+            "placement_price_premium_text", "placement_price_premium", "new_shares_ratio", "current_price",
+            "current_price_premium_text", "current_price_premium", "placement_agent", "authorization_method",
+            "placement_method", "completion_date", "status"]
+
         formatted = []
         for field in key_fields:
             value = data.get(field, "N/A")
             formatted.append(f"{field}: {value}")
-        
+
         return "\n".join(formatted)
 
     def _format_documents_context(self, documents_context: Dict[str, Any]) -> str:
@@ -405,14 +349,14 @@ class PlacementExpert(BaseExpertAgent):
         documents = documents_context.get("documents", [])
         if not documents:
             return "无相关文档"
-        
+
         doc_summaries = []
         for i, doc in enumerate(documents[:50], 1):  # 最多使用50个文档
             content = doc.get("content", "")[:1500]  # 限制长度
             score = doc.get("relevance_score", 0)
             doc_type = doc.get("document_type", "未知")
             doc_summaries.append(f"文档{i} (相关度: {score:.3f}, 类型: {doc_type}):\n{content}\n")
-        
+
         return "\n".join(doc_summaries)
 
     async def close(self):
@@ -422,11 +366,11 @@ class PlacementExpert(BaseExpertAgent):
                 # ClickHouse工具如果有close方法就调用
                 if hasattr(self.db_tool, 'close'):
                     await self.db_tool.close()
-            
+
             # 向量搜索工具目前没有close方法，跳过
             # if hasattr(self, 'search_tool') and self.search_tool:
             #     await self.search_tool.close()
-            
+
             logger.info(f"{self.name}资源清理完成")
         except Exception as e:
             logger.error(f"资源清理失败: {e}")

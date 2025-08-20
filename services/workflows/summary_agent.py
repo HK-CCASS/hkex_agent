@@ -21,7 +21,7 @@
 
 import logging
 from datetime import datetime
-from typing import Dict, List, Any, Optional
+from typing import Dict, List, Any
 
 from services.agents.base_agent import BaseExpertAgent, AgentCapability, AgentTask, AgentRole
 

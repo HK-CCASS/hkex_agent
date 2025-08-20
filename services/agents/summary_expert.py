@@ -187,22 +187,23 @@ class SummaryExpert(BaseExpertAgent):
             能力定义遵循AgentCapability标准格式，便于系统自动化调度
         """
         return [AgentCapability(name="多专家意见整合", description="汇总和整合多个专家Agent的分析结果",
-            input_types=["expert_analyses", "analysis_weights"],
-            output_types=["integrated_analysis", "consensus_report"]),
-            AgentCapability(name="一致性评估分析", description="评估专家意见的一致性和识别分歧点",
-                input_types=["expert_opinions", "analysis_criteria"],
-                output_types=["consistency_analysis", "divergence_report"]),
-            AgentCapability(name="综合投资评级", description="基于多专家意见生成最终投资评级",
-                input_types=["integrated_analysis", "risk_assessment"],
-                output_types=["investment_rating", "confidence_score"]),
-            AgentCapability(name="风险综合评估", description="识别和量化综合风险因素",
-                input_types=["risk_factors", "expert_assessments"], output_types=["risk_matrix", "risk_probability"]),
-            AgentCapability(name="投资策略制定", description="制定综合投资策略和执行建议",
-                input_types=["investment_context", "market_conditions"],
-                output_types=["investment_strategy", "execution_plan"]),
-            AgentCapability(name="情境分析建议", description="针对不同市场情境提供差异化建议",
-                input_types=["scenario_parameters", "sensitivity_analysis"],
-                output_types=["scenario_recommendations", "strategy_alternatives"])]
+                                input_types=["expert_analyses", "analysis_weights"],
+                                output_types=["integrated_analysis", "consensus_report"]),
+                AgentCapability(name="一致性评估分析", description="评估专家意见的一致性和识别分歧点",
+                                input_types=["expert_opinions", "analysis_criteria"],
+                                output_types=["consistency_analysis", "divergence_report"]),
+                AgentCapability(name="综合投资评级", description="基于多专家意见生成最终投资评级",
+                                input_types=["integrated_analysis", "risk_assessment"],
+                                output_types=["investment_rating", "confidence_score"]),
+                AgentCapability(name="风险综合评估", description="识别和量化综合风险因素",
+                                input_types=["risk_factors", "expert_assessments"],
+                                output_types=["risk_matrix", "risk_probability"]),
+                AgentCapability(name="投资策略制定", description="制定综合投资策略和执行建议",
+                                input_types=["investment_context", "market_conditions"],
+                                output_types=["investment_strategy", "execution_plan"]),
+                AgentCapability(name="情境分析建议", description="针对不同市场情境提供差异化建议",
+                                input_types=["scenario_parameters", "sensitivity_analysis"],
+                                output_types=["scenario_recommendations", "strategy_alternatives"])]
 
     @property
     def system_prompt(self) -> str:
@@ -251,12 +252,12 @@ class SummaryExpert(BaseExpertAgent):
                 # 综合分析
                 input_data = task.input_data or {}
                 return await self.comprehensive_analysis(expert_analyses=input_data.get("expert_analyses", {}),
-                    context=input_data.get("context", {}))
+                                                         context=input_data.get("context", {}))
             elif "意见整合" in task.title or "opinion_integration" in task.description:
                 # 专家意见整合
                 input_data = task.input_data or {}
                 return await self.integrate_expert_opinions(expert_opinions=input_data.get("expert_opinions", {}),
-                    weights=input_data.get("weights"))
+                                                            weights=input_data.get("weights"))
             elif "投资建议" in task.title or "investment_recommendation" in task.description:
                 # 投资建议生成
                 input_data = task.input_data or {}
@@ -341,24 +342,25 @@ class SummaryExpert(BaseExpertAgent):
 
             # 6. 生成投资策略
             investment_strategy = await self._generate_investment_strategy(综合评级, risk_assessment,
-                consistency_analysis)
+                                                                           consistency_analysis)
 
             # 7. 生成AI综合分析
             ai_comprehensive_analysis = await self._generate_ai_comprehensive_analysis(expert_analyses,
-                consistency_analysis, 综合评级, risk_assessment)
+                                                                                       consistency_analysis, 综合评级,
+                                                                                       risk_assessment)
 
             # 8. 构建最终报告
             comprehensive_report = {
                 "analysis_summary": {"analysis_time": datetime.now().isoformat(), "expert_count": len(expert_analyses),
-                    "综合评级": 综合评级.get("overall_rating", "中性"),
-                    "confidence_score": 综合评级.get("confidence_score", 0.5),
-                    "consensus_level": consistency_analysis.get("consensus_level", "中等")},
+                                     "综合评级": 综合评级.get("overall_rating", "中性"),
+                                     "confidence_score": 综合评级.get("confidence_score", 0.5),
+                                     "consensus_level": consistency_analysis.get("consensus_level", "中等")},
                 "expert_analyses": expert_analyses, "standardized_opinions": standardized_opinions,
                 "consistency_analysis": consistency_analysis, "expert_weights": expert_weights, "综合评级": 综合评级,
                 "risk_assessment": risk_assessment, "investment_strategy": investment_strategy,
                 "ai_comprehensive_analysis": ai_comprehensive_analysis,
                 "executive_summary": await self._generate_executive_summary(综合评级, risk_assessment,
-                    investment_strategy)}
+                                                                            investment_strategy)}
 
             logger.info("综合分析完成")
             return comprehensive_report
@@ -394,10 +396,12 @@ class SummaryExpert(BaseExpertAgent):
 
             # 4. 生成整合报告
             integration_report = {"integration_summary": {"expert_count": len(expert_opinions),
-                "integration_time": datetime.now().isoformat(), "weight_distribution": weights},
-                "original_opinions": expert_opinions, "standardized_opinions": standardized,
-                "integration_weights": weights, "integrated_opinion": integrated_opinion,
-                "integration_quality": await self._assess_integration_quality(standardized, integrated_opinion)}
+                                                          "integration_time": datetime.now().isoformat(),
+                                                          "weight_distribution": weights},
+                                  "original_opinions": expert_opinions, "standardized_opinions": standardized,
+                                  "integration_weights": weights, "integrated_opinion": integrated_opinion,
+                                  "integration_quality": await self._assess_integration_quality(standardized,
+                                                                                                integrated_opinion)}
 
             return integration_report
 
@@ -431,19 +435,25 @@ class SummaryExpert(BaseExpertAgent):
 
             # 4. 生成分层建议
             tiered_recommendations = await self._generate_tiered_recommendations(investment_attractiveness,
-                risk_return_analysis)
+                                                                                 risk_return_analysis)
 
             # 5. 时机建议
             timing_recommendations = await self._generate_timing_recommendations(analysis_results, market_context)
 
             recommendation_report = {"recommendation_summary": {"generation_time": datetime.now().isoformat(),
-                "overall_recommendation": investment_attractiveness.get("overall_rating", "中性"),
-                "confidence_level": investment_attractiveness.get("confidence", 0.5),
-                "risk_level": risk_return_analysis.get("risk_level", "中等")}, "key_metrics": key_metrics,
-                "investment_attractiveness": investment_attractiveness, "risk_return_analysis": risk_return_analysis,
-                "tiered_recommendations": tiered_recommendations, "timing_recommendations": timing_recommendations,
-                "final_advice": await self._generate_final_advice(investment_attractiveness, risk_return_analysis,
-                    timing_recommendations)}
+                                                                "overall_recommendation": investment_attractiveness.get(
+                                                                    "overall_rating", "中性"),
+                                                                "confidence_level": investment_attractiveness.get(
+                                                                    "confidence", 0.5),
+                                                                "risk_level": risk_return_analysis.get("risk_level",
+                                                                                                       "中等")},
+                                     "key_metrics": key_metrics, "investment_attractiveness": investment_attractiveness,
+                                     "risk_return_analysis": risk_return_analysis,
+                                     "tiered_recommendations": tiered_recommendations,
+                                     "timing_recommendations": timing_recommendations,
+                                     "final_advice": await self._generate_final_advice(investment_attractiveness,
+                                                                                       risk_return_analysis,
+                                                                                       timing_recommendations)}
 
             return recommendation_report
 
@@ -460,13 +470,14 @@ class SummaryExpert(BaseExpertAgent):
                 if isinstance(analysis, dict) and "error" not in analysis:
                     # 提取标准化的关键信息
                     standardized[expert_type] = {"recommendation": self._extract_recommendation(analysis),
-                        "confidence": self._extract_confidence(analysis),
-                        "risk_level": self._extract_risk_level(analysis),
-                        "key_factors": self._extract_key_factors(analysis),
-                        "quantitative_metrics": self._extract_quantitative_metrics(analysis)}
+                                                 "confidence": self._extract_confidence(analysis),
+                                                 "risk_level": self._extract_risk_level(analysis),
+                                                 "key_factors": self._extract_key_factors(analysis),
+                                                 "quantitative_metrics": self._extract_quantitative_metrics(analysis)}
                 else:
                     standardized[expert_type] = {"recommendation": "无法评估", "confidence": 0.0, "risk_level": "未知",
-                        "key_factors": [], "quantitative_metrics": {}, "error": analysis.get("error", "分析失败")}
+                                                 "key_factors": [], "quantitative_metrics": {},
+                                                 "error": analysis.get("error", "分析失败")}
 
             return standardized
 
@@ -478,7 +489,7 @@ class SummaryExpert(BaseExpertAgent):
         """从分析结果中提取建议"""
         # 尝试从不同可能的字段中提取建议
         possible_fields = ["overall_recommendation", "recommendation", "investment_recommendation",
-            "strategy_recommendation", "final_advice"]
+                           "strategy_recommendation", "final_advice"]
 
         for field in possible_fields:
             if field in analysis:
@@ -535,7 +546,7 @@ class SummaryExpert(BaseExpertAgent):
 
         # 搜索可能包含关键因素的字段
         factor_fields = ["key_factors", "critical_factors", "main_factors", "recommendations", "considerations",
-            "key_points"]
+                         "key_points"]
 
         for field in factor_fields:
             if field in analysis:
@@ -593,12 +604,12 @@ class SummaryExpert(BaseExpertAgent):
             divergence_points = self._identify_divergence_points(standardized_opinions)
 
             return {"consensus_level": consensus_level, "consistency_score": consistency_score,
-                "expert_count": len(standardized_opinions), "valid_opinions": len(recommendations),
-                "recommendation_distribution": self._count_recommendations(recommendations),
-                "confidence_statistics": {"mean": statistics.mean(confidences) if confidences else 0.0,
-                    "median": statistics.median(confidences) if confidences else 0.0,
-                    "std_dev": statistics.stdev(confidences) if len(confidences) > 1 else 0.0},
-                "divergence_points": divergence_points}
+                    "expert_count": len(standardized_opinions), "valid_opinions": len(recommendations),
+                    "recommendation_distribution": self._count_recommendations(recommendations),
+                    "confidence_statistics": {"mean": statistics.mean(confidences) if confidences else 0.0,
+                                              "median": statistics.median(confidences) if confidences else 0.0,
+                                              "std_dev": statistics.stdev(confidences) if len(
+                                                  confidences) > 1 else 0.0}, "divergence_points": divergence_points}
 
         except Exception as e:
             logger.error(f"一致性分析失败: {e}")
@@ -680,7 +691,7 @@ class SummaryExpert(BaseExpertAgent):
             for rec in unique_recs:
                 supporting_experts = [expert for expert, r in recommendations.items() if r == rec]
                 divergence_points.append({"recommendation": rec, "supporting_experts": supporting_experts,
-                    "support_count": len(supporting_experts)})
+                                          "support_count": len(supporting_experts)})
 
         return divergence_points
 
@@ -727,10 +738,10 @@ class SummaryExpert(BaseExpertAgent):
     def _get_base_expert_weight(self, expert_type: str) -> float:
         """获取专家基础权重"""
         base_weights = {"rights_issue": 0.25,  # 供股专家
-            "placement": 0.25,  # 配股专家
-            "consolidation": 0.25,  # 合股专家
-            "market": 0.25  # 市场专家
-        }
+                        "placement": 0.25,  # 配股专家
+                        "consolidation": 0.25,  # 合股专家
+                        "market": 0.25  # 市场专家
+                        }
         return base_weights.get(expert_type, 0.2)
 
     def _assess_analysis_quality(self, analysis: Dict[str, Any]) -> float:
@@ -764,8 +775,8 @@ class SummaryExpert(BaseExpertAgent):
         action_type = context.get("action_type", "")
 
         relevance_map = {"rights_issue": {"rights_issue": 1.2, "market": 1.1, "placement": 0.9, "consolidation": 0.8},
-            "placement": {"placement": 1.2, "market": 1.1, "rights_issue": 0.9, "consolidation": 0.8},
-            "consolidation": {"consolidation": 1.2, "market": 1.1, "rights_issue": 0.8, "placement": 0.8}}
+                         "placement": {"placement": 1.2, "market": 1.1, "rights_issue": 0.9, "consolidation": 0.8},
+                         "consolidation": {"consolidation": 1.2, "market": 1.1, "rights_issue": 0.8, "placement": 0.8}}
 
         if action_type in relevance_map:
             return relevance_map[action_type].get(expert_type, 1.0)
@@ -811,10 +822,10 @@ class SummaryExpert(BaseExpertAgent):
             overall_rating = self._convert_to_rating(final_recommendation, final_confidence)
 
             return {"overall_rating": overall_rating, "confidence_score": final_confidence,
-                "recommendation": final_recommendation, "recommendation_weight": recommendation_weight,
-                "weighted_recommendations": weighted_recommendations,
-                "rating_explanation": self._generate_rating_explanation(final_recommendation, final_confidence,
-                    recommendation_weight)}
+                    "recommendation": final_recommendation, "recommendation_weight": recommendation_weight,
+                    "weighted_recommendations": weighted_recommendations,
+                    "rating_explanation": self._generate_rating_explanation(final_recommendation, final_confidence,
+                                                                            recommendation_weight)}
 
         except Exception as e:
             logger.error(f"生成综合评级失败: {e}")
@@ -824,7 +835,7 @@ class SummaryExpert(BaseExpertAgent):
         """将建议转换为评级"""
         # 建议到评级的映射
         rec_to_rating = {"强烈推荐": "强烈推荐", "推荐": "推荐", "积极关注": "推荐", "值得考虑": "中性偏正",
-            "中性": "中性", "谨慎评估": "中性偏负", "不推荐": "不推荐", "密切观察": "中性"}
+                         "中性": "中性", "谨慎评估": "中性偏负", "不推荐": "不推荐", "密切观察": "中性"}
 
         base_rating = rec_to_rating.get(recommendation, "中性")
 
@@ -851,10 +862,10 @@ class SummaryExpert(BaseExpertAgent):
 
     # 其他辅助方法的简化实现
     async def _综合_risk_assessment(self, expert_analyses: Dict[str, Any], standardized_opinions: Dict[str, Any]) -> \
-    Dict[str, Any]:
+            Dict[str, Any]:
         """综合风险评估"""
         return {"overall_risk_level": "中等", "key_risk_factors": ["市场波动风险", "执行时机风险", "流动性风险"],
-            "risk_probability": 0.3, "mitigation_strategies": ["分散投资", "择时执行", "密切监控"]}
+                "risk_probability": 0.3, "mitigation_strategies": ["分散投资", "择时执行", "密切监控"]}
 
     async def _generate_investment_strategy(self, 综合评级: Dict[str, Any], risk_assessment: Dict[str, Any],
                                             consistency_analysis: Dict[str, Any]) -> Dict[str, Any]:
@@ -873,7 +884,7 @@ class SummaryExpert(BaseExpertAgent):
             position_size = "避免投资"
 
         return {"strategy_type": strategy_type, "position_size": position_size, "execution_timing": "择机执行",
-            "monitoring_points": ["关注市场变化", "监控专家更新"], "exit_strategy": "设置止损止盈"}
+                "monitoring_points": ["关注市场变化", "监控专家更新"], "exit_strategy": "设置止损止盈"}
 
     async def _generate_ai_comprehensive_analysis(self, expert_analyses: Dict[str, Any],
                                                   consistency_analysis: Dict[str, Any], 综合评级: Dict[str, Any],
@@ -931,11 +942,11 @@ class SummaryExpert(BaseExpertAgent):
                                           investment_strategy: Dict[str, Any]) -> Dict[str, Any]:
         """生成执行摘要"""
         return {"key_takeaways": [f"综合评级：{综合评级.get('overall_rating', '中性')}",
-            f"信心度：{综合评级.get('confidence_score', 0.5):.1%}",
-            f"风险等级：{risk_assessment.get('overall_risk_level', '中等')}",
-            f"推荐策略：{investment_strategy.get('strategy_type', '观望策略')}"],
-            "action_items": ["审查个人风险承受能力", "关注市场环境变化", "制定具体执行计划", "设置监控和调整机制"],
-            "next_steps": ["深入研究具体投资标的", "咨询专业投资顾问", "制定详细的投资计划", "开始分阶段执行策略"]}
+                                  f"信心度：{综合评级.get('confidence_score', 0.5):.1%}",
+                                  f"风险等级：{risk_assessment.get('overall_risk_level', '中等')}",
+                                  f"推荐策略：{investment_strategy.get('strategy_type', '观望策略')}"],
+                "action_items": ["审查个人风险承受能力", "关注市场环境变化", "制定具体执行计划", "设置监控和调整机制"],
+                "next_steps": ["深入研究具体投资标的", "咨询专业投资顾问", "制定详细的投资计划", "开始分阶段执行策略"]}
 
     # 简化的辅助方法实现
     async def _calculate_default_weights(self, expert_opinions: Dict[str, Any]) -> Dict[str, float]:
@@ -957,7 +968,7 @@ class SummaryExpert(BaseExpertAgent):
         return {"roi_estimate": 0.1, "risk_score": 0.3, "confidence": 0.6}
 
     async def _assess_investment_attractiveness(self, key_metrics: Dict[str, Any], market_context: Dict[str, Any]) -> \
-    Dict[str, Any]:
+            Dict[str, Any]:
         """评估投资吸引力"""
         return {"overall_rating": "中性", "confidence": 0.5, "attractiveness_score": 0.6}
 
@@ -966,16 +977,16 @@ class SummaryExpert(BaseExpertAgent):
         return {"risk_level": "中等", "expected_return": 0.08, "risk_adjusted_return": 0.06}
 
     async def _generate_tiered_recommendations(self, attractiveness: Dict[str, Any], risk_return: Dict[str, Any]) -> \
-    Dict[str, Any]:
+            Dict[str, Any]:
         """生成分层建议"""
         return {"conservative_investors": "谨慎观望", "moderate_investors": "适度参与",
-            "aggressive_investors": "积极考虑"}
+                "aggressive_investors": "积极考虑"}
 
     async def _generate_timing_recommendations(self, analysis_results: Dict[str, Any],
                                                market_context: Dict[str, Any]) -> Dict[str, Any]:
         """生成时机建议"""
         return {"optimal_timing": "市场稳定期", "timing_factors": ["市场情绪", "流动性条件", "宏观环境"],
-            "execution_window": "1-3个月"}
+                "execution_window": "1-3个月"}
 
     async def _generate_final_advice(self, attractiveness: Dict[str, Any], risk_return: Dict[str, Any],
                                      timing: Dict[str, Any]) -> str:
@@ -1046,7 +1057,7 @@ class SummaryExpert(BaseExpertAgent):
 
             from services.llm.siliconflow_chat import ChatMessage
             response = await client.chat(messages=[ChatMessage(role="user", content=full_prompt)], temperature=0.7,
-                max_tokens=4000)
+                                         max_tokens=4000)
 
             return response.content if hasattr(response, 'content') else "综合分析生成失败"
 

@@ -10,8 +10,8 @@
 
 import logging
 from abc import ABC, abstractmethod
-from typing import Dict, List, Any, Optional
 from dataclasses import dataclass
+from typing import Dict, List, Any, Optional
 
 logger = logging.getLogger(__name__)
 

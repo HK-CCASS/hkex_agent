@@ -4,16 +4,13 @@
 """
 
 import logging
-from typing import Dict, List, Any, Optional, Tuple
-from datetime import datetime, timedelta
-import json
-import asyncio
 from collections import defaultdict
-import numpy as np
+from datetime import datetime
+from typing import Dict, List, Any, Optional
 
 from services.embeddings.siliconflow_client import SiliconFlowEmbeddingClient
-from services.tools.vector_search_tool import VectorSearchTool
 from services.tools.clickhouse_query_tool import ClickHouseQueryTool
+from services.tools.vector_search_tool import VectorSearchTool
 
 logger = logging.getLogger(__name__)
 

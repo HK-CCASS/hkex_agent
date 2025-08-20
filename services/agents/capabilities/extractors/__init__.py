@@ -25,12 +25,12 @@
 
 # 导入所有已实现的专门提取器
 from .basic_info_extractor import BasicInfoExtractor
-from .stock_structure_extractor import StockStructureExtractor
 from .financial_data_extractor import FinancialDataExtractor
 from .fund_usage_extractor import FundUsageExtractor
 from .ownership_extractor import OwnershipExtractor
-from .timeline_extractor import TimelineExtractor
 from .rights_issue_result_extractor import RightsIssueResultExtractor
+from .stock_structure_extractor import StockStructureExtractor
+from .timeline_extractor import TimelineExtractor
 from .underwriting_extractor import UnderwritingExtractor
 
 # 导出所有8个专门提取器

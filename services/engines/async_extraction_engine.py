@@ -9,14 +9,16 @@
 """
 
 import asyncio
+import json
 import logging
-from typing import Dict, List, Any, Optional, Union, Tuple
 from dataclasses import dataclass
 from datetime import datetime, timedelta
-import json
+from typing import Dict, List, Any, Optional, Tuple
 
 from services.ai_models.qwen3_30b_extractor import Qwen3FieldExtractor, FieldExtractionRequest, FieldExtractionResult
-from config.field_categories.field_category_manager import get_field_manager, FieldCategoryManager, FieldValidationResult
+
+from config.field_categories.field_category_manager import get_field_manager, FieldCategoryManager, \
+    FieldValidationResult
 
 logger = logging.getLogger(__name__)
 

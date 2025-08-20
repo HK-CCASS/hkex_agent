@@ -9,16 +9,17 @@
 """
 
 import asyncio
+import json
 import logging
-from typing import Dict, List, Any, Optional, Union, Tuple
 from dataclasses import dataclass
 from datetime import datetime, timedelta
-import json
+from typing import Dict, List, Any, Optional, Tuple
 
 from services.ai_models.deepseek_r1_query_generator import DeepSeekR1QueryGenerator, QueryGenerationRequest
+
+from config.field_categories.field_category_manager import get_field_manager, FieldCategoryManager
 from services.tools.enhanced_vector_search_tool import EnhancedVectorSearchTool
 from services.tools.multipath_vector_search_tool import MultipathVectorSearchTool
-from config.field_categories.field_category_manager import get_field_manager, FieldCategoryManager
 
 logger = logging.getLogger(__name__)
 

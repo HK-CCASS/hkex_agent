@@ -3,10 +3,10 @@
 用于批量处理PDF文档并向量化存储
 """
 
-import sys
+import argparse
 import asyncio
 import logging
-import argparse
+import sys
 from pathlib import Path
 
 # 添加项目根目录到Python路径
