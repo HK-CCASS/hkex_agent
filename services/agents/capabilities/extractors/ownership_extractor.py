@@ -217,6 +217,15 @@ class OwnershipExtractor(BaseFieldExtractor):
         Returns:
             字段提取结果（集成回退数据）
         """
+        # 股票代码格式标准化：移除.hk/.HK后缀以确保与StockDataTool兼容
+        normalized_stock_code = stock_code
+        if stock_code and isinstance(stock_code, str):
+            if stock_code.lower().endswith('.hk'):
+                normalized_stock_code = stock_code[:-3]
+                logger.info(f"股票代码格式标准化: {stock_code} -> {normalized_stock_code}")
+        
+        # 使用标准化后的股票代码继续处理
+        stock_code = normalized_stock_code
         # 执行基础的LLM提取
         base_result = await super().extract(stock_code, context)
 
@@ -231,7 +240,12 @@ class OwnershipExtractor(BaseFieldExtractor):
                 'CCASS持股占比') == '文档未提及' or not base_result.extracted_fields.get('CCASS持股占比'))
 
             # 检查是否需要双时间股价回退（如果上下文中有公告日期）
-            need_price_fallback = (context and context.get('announcement_date') and (
+            # 支持中文和英文字段名：公告日期 或 announcement_date
+            announcement_date = None
+            if context:
+                announcement_date = context.get('announcement_date') or context.get('公告日期')
+            
+            need_price_fallback = (announcement_date and (
                     not base_result.extracted_fields or base_result.extracted_fields.get(
                 '公告日股价') == '文档未提及' or base_result.extracted_fields.get(
                 '当前股价') == '文档未提及' or not base_result.extracted_fields.get(
@@ -274,7 +288,12 @@ class OwnershipExtractor(BaseFieldExtractor):
                 await self._fetch_ccass_data(stock_code, result)
 
             # 获取双时间股价数据（如果需要且有公告日期）
-            if context and context.get('announcement_date'):
+            # 支持中文和英文字段名：公告日期 或 announcement_date
+            announcement_date = None
+            if context:
+                announcement_date = context.get('announcement_date') or context.get('公告日期')
+            
+            if announcement_date:
                 await self._fetch_dual_time_price_data(stock_code, result, context)
 
         except Exception as e:
@@ -308,7 +327,8 @@ class OwnershipExtractor(BaseFieldExtractor):
                                           context: Dict[str, Any]) -> None:
         """获取双时间股价数据"""
         try:
-            announcement_date = context.get('announcement_date')
+            # 支持中文和英文字段名：公告日期 或 announcement_date
+            announcement_date = context.get('announcement_date') or context.get('公告日期')
             if not announcement_date:
                 logger.warning(f"缺少公告日期，无法获取双时间股价数据: {stock_code}")
                 return
@@ -331,7 +351,7 @@ class OwnershipExtractor(BaseFieldExtractor):
                     result.extracted_fields['当前股价'] = price_str
                     logger.info(f"回退机制成功补充当前股价: {price_str}")
 
-                if data.get('price_change_ratio'):
+                if data.get('price_change_ratio') is not None:
                     change_rate = float(data['price_change_ratio']) * 100
                     change_str = f"{change_rate:+.1f}%"
                     result.extracted_fields['股价变化率'] = change_str
@@ -343,7 +363,7 @@ class OwnershipExtractor(BaseFieldExtractor):
                     dual_time_fields.append('公告日股价')
                 if data.get('current_price_hkd'):
                     dual_time_fields.append('当前股价')
-                if data.get('price_change_ratio'):
+                if data.get('price_change_ratio') is not None:
                     dual_time_fields.append('股价变化率')
 
                 if dual_time_fields:

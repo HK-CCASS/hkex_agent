@@ -33,7 +33,7 @@ class FinancialDataExtractor(BaseFieldExtractor):
 
     def __init__(self):
         target_fields = ["供股前每股净资产（港元）", "供股后每股净资产（港元）", "每股净资产摊薄额（港元）",
-            "募资总额（毛额，港元）", "发行费用（港元）", "募资净额（港元）"]
+                         "募资总额（毛额，港元）", "发行费用（港元）", "募资净额（港元）"]
 
         super().__init__("财务数据", target_fields)
         logger.info("财务数据字段提取器初始化完成")
@@ -76,9 +76,14 @@ class FinancialDataExtractor(BaseFieldExtractor):
         """加载财务数据召回查询关键词"""
         return "每股净资产 募资 发行费用 摊薄 净额 港元 财务数据 募集资金"
 
-    def _validate_specific_field(self, field_name: str, field_value: str) -> str:
-        """财务数据字段的特定验证"""
+    def _validate_specific_field(self, field_name: str, field_value: str, context: dict = None) -> str:
+        """财务数据字段的特定验证，支持context回填"""
         if field_value == "文档未提及":
+            # 尝试从context中回填
+            if context:
+                backfilled_value = self._pick_basic_numeric(field_name, context)
+                if backfilled_value and backfilled_value != "文档未提及":
+                    return backfilled_value
             return field_value
 
         # 金额字段验证和格式化
@@ -88,6 +93,39 @@ class FinancialDataExtractor(BaseFieldExtractor):
                 return formatted_amount
 
         return field_value
+
+    def _pick_basic_numeric(self, field_name: str, context: dict) -> str:
+        """从context中回填财务数据字段"""
+        try:
+            basic_info = context.get("basic_info", {})
+            if not basic_info:
+                return "文档未提及"
+
+            # 定义字段别名映射
+            field_aliases = {
+                "供股前每股净资产（港元）": ["供股前每股净资产", "供股前每股资产净值", "每股净资产（供股前）"],
+                "供股后每股净资产（港元）": ["供股后每股净资产", "供股后每股资产净值", "每股净资产（供股后）"],
+                "每股净资产摊薄额（港元）": ["每股净资产摊薄", "净资产摊薄额", "摊薄额"],
+                "募资总额（毛额，港元）": ["募资总额", "募集资金总额", "发行总收益", "毛收益"],
+                "发行费用（港元）": ["发行费用", "发行成本", "承销费用", "发行开支"],
+                "募资净额（港元）": ["募资净额", "募集资金净额", "净收益", "发行净收益"]
+            }
+
+            # 尝试用别名查找
+            aliases = field_aliases.get(field_name, [field_name])
+            for alias in aliases:
+                value = basic_info.get(alias)
+                if value and value != "文档未提及":
+                    # 格式化金额
+                    formatted_value = self._format_currency_amount(str(value))
+                    logger.info(f"财务字段回填成功: {field_name} = {formatted_value} (别名: {alias})")
+                    return formatted_value
+
+            return "文档未提及"
+
+        except Exception as e:
+            logger.error(f"财务字段回填失败: {field_name}, 错误: {e}")
+            return "文档未提及"
 
     def _format_currency_amount(self, value: str) -> str:
         """格式化货币金额"""

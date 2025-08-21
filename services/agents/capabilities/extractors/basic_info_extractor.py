@@ -143,141 +143,115 @@ class BasicInfoExtractor(BaseFieldExtractor):
             return {}
 
     async def _get_all_basic_info_from_clickhouse(self, stock_code: str) -> Dict[str, str]:
-        """从ClickHouse rights_issue表获取完整的基础信息"""
+        """从 ClickHouse rights_issue 表获取最新一条（按 announcement_date）的基础信息"""
         try:
-            # 尝试多种股票代码格式
-            search_codes = [f"{stock_code}.hk",  # 小写.hk后缀 "00200.hk"
-                f"{stock_code}.HK",  # 大写.HK后缀 "00200.HK"
-                stock_code,  # 原格式 "00200"
-                f"{stock_code.lstrip('0')}.hk",  # 去前导零+.hk "200.hk"
-                f"{stock_code.lstrip('0')}.HK"  # 去前导零+.HK "200.HK"
-            ]
+            # 1) 生成候选代码形式（去重）
+            raw = stock_code.strip()
+            nozero = raw.lstrip('0') or '0'  # 防止全是0的极端情况
+            candidates = list(dict.fromkeys([
+                f"{raw}.hk", f"{raw}.HK", raw,
+                f"{nozero}.hk", f"{nozero}.HK"
+            ]))
+            # 统一转小写用于匹配
+            candidates_lower = [c.lower() for c in candidates]
 
-            for search_code in search_codes:
-                query = f"""
-                SELECT 
-                    stock_code,
-                    company_name,
-                    announcement_date,
-                    rights_price,
-                    rights_price_premium_text,
-                    rights_price_premium,
-                    rights_ratio,
-                    current_price,
-                    current_price_premium_text,
-                    current_price_premium,
-                    stock_adjustment,
-                    underwriter,
-                    ex_rights_date,
-                    rights_trading_start,
-                    rights_trading_end,
-                    final_payment_date,
-                    result_announcement_date,
-                    allotment_date,
-                    status,
-                    created_at,
-                    updated_at
-                FROM rights_issue 
-                WHERE stock_code = '{search_code}'
-                LIMIT 1
-                """
+            # 2) 构建 SQL：一次性 IN 查询 + 按日期降序取最新
+            # - 使用 lowerUTF8(stock_code) 做大小写无关匹配
+            # - 对 announcement_date/updated_at 做空值最后 (NULLS LAST) 处理
+            # - 次级排序按 updated_at，确保同一天多公告时取较新记录
+            in_list_literal = ", ".join([f"'{c}'" for c in candidates_lower])
+            query = f"""
+            SELECT 
+                stock_code,
+                company_name,
+                announcement_date,
+                rights_price,
+                rights_price_premium_text,
+                rights_price_premium,
+                rights_ratio,
+                current_price,
+                current_price_premium_text,
+                current_price_premium,
+                stock_adjustment,
+                underwriter,
+                ex_rights_date,
+                rights_trading_start,
+                rights_trading_end,
+                final_payment_date,
+                result_announcement_date,
+                allotment_date,
+                status,
+                created_at,
+                updated_at
+            FROM rights_issue
+            WHERE lowerUTF8(stock_code) IN ({in_list_literal})
+            ORDER BY 
+                (announcement_date IS NULL) ASC,  -- False(0) 在前，True(1) 在后 → NULLS LAST
+                announcement_date DESC,
+                (updated_at IS NULL) ASC,
+                updated_at DESC
+            LIMIT 1
+            """
 
-                result = await self.clickhouse.execute_query(query)
-                logger.info(f"尝试股票代码格式 {search_code}: success={result.success}, rows={result.total_rows}")
+            result = await self.clickhouse.execute_query(query)
+            logger.info(
+                f"rights_issue查询 candidates={candidates} success={getattr(result, 'success', None)} rows={getattr(result, 'total_rows', None)}")
 
-                if result.success and result.data:
-                    logger.info(f"✅ 成功匹配股票代码格式: {search_code}")
-                    rights_info = result.data[0]
-                    break
-            else:
-                logger.warning(f"所有格式都未找到{stock_code}在rights_issue表中的数据")
+            if not (result and getattr(result, "success", False) and getattr(result, "data", None)):
+                logger.warning(f"未找到 {stock_code} 在 rights_issue 表中的记录")
                 return {}
 
-            # 构建完整的基础信息字段 - 直接从rights_issue表映射
-            basic_fields = {}
+            rights_info = result.data[0]
 
-            # 从ClickHouse rights_issue表直接获取的准确字段
-            if rights_info.get('stock_code'):
-                basic_fields['股票代码'] = rights_info['stock_code']
+            # 3) 字段映射（保留你的原有键名）
+            basic_fields: Dict[str, str] = {}
 
-            if rights_info.get('company_name'):
-                basic_fields['公司名称'] = rights_info['company_name']
+            def put(key_cn: str, val):
+                if val is None or val == "":
+                    return
+                basic_fields[key_cn] = str(val)
 
-            if rights_info.get('announcement_date'):
-                basic_fields['公告日期'] = str(rights_info['announcement_date'])
+            put('股票代码', rights_info.get('stock_code'))
+            put('公司名称', rights_info.get('company_name'))
+            put('公告日期', rights_info.get('announcement_date'))
+            put('供股价（港币）', rights_info.get('rights_price'))
+            put('供股价溢价(折让)文本', rights_info.get('rights_price_premium_text'))
+            put('供股价溢价(折让)比例', rights_info.get('rights_price_premium'))
+            put('供股比例', rights_info.get('rights_ratio'))
+            put('现价（港币）', rights_info.get('current_price'))
+            put('现价溢价(折让)文本', rights_info.get('current_price_premium_text'))
+            put('现价溢价(折让)比例', rights_info.get('current_price_premium'))
+            put('合/拆/红股', rights_info.get('stock_adjustment'))
+            put('包销商', rights_info.get('underwriter'))
+            put('除权日', rights_info.get('ex_rights_date'))
+            put('供股权开始买卖', rights_info.get('rights_trading_start'))
+            put('供股权结束买卖', rights_info.get('rights_trading_end'))
+            put('最后付款', rights_info.get('final_payment_date'))
+            put('公布结果', rights_info.get('result_announcement_date'))
+            put('派送日', rights_info.get('allotment_date'))
+            put('状态', rights_info.get('status'))
 
-            if rights_info.get('rights_price'):
-                basic_fields['供股价（港币）'] = str(rights_info['rights_price'])
+            # 4) 创建/更新元信息（若存在则覆盖）
+            basic_fields.setdefault('创建时间', str(rights_info.get('created_at', '数据未录入')))
+            basic_fields.setdefault('更新时间', str(rights_info.get('updated_at', '数据未录入')))
 
-            if rights_info.get('rights_price_premium_text'):
-                basic_fields['供股价溢价(折让)文本'] = rights_info['rights_price_premium_text']
+            # 5) 补齐所有期望字段（缺失标注“数据未录入”）
+            all_expected_fields = [
+                '股票代码', '公司名称', '公告日期',
+                '供股价（港币）', '供股价溢价(折让)文本', '供股价溢价(折让)比例',
+                '供股比例', '现价（港币）', '现价溢价(折让)文本', '现价溢价(折让)比例',
+                '合/拆/红股', '包销商', '除权日',
+                '供股权开始买卖', '供股权结束买卖', '最后付款', '公布结果', '派送日',
+                '状态', '创建时间', '更新时间'
+            ]
+            for key in all_expected_fields:
+                basic_fields.setdefault(key, '数据未录入')
 
-            if rights_info.get('rights_price_premium'):
-                basic_fields['供股价溢价(折让)比例'] = str(rights_info['rights_price_premium'])
-
-            if rights_info.get('rights_ratio'):
-                basic_fields['供股比例'] = rights_info['rights_ratio']
-
-            if rights_info.get('current_price'):
-                basic_fields['现价（港币）'] = str(rights_info['current_price'])
-
-            if rights_info.get('current_price_premium_text'):
-                basic_fields['现价溢价(折让)文本'] = rights_info['current_price_premium_text']
-
-            if rights_info.get('current_price_premium'):
-                basic_fields['现价溢价(折让)比例'] = str(rights_info['current_price_premium'])
-
-            if rights_info.get('stock_adjustment'):
-                basic_fields['合/拆/红股'] = rights_info['stock_adjustment']
-
-            if rights_info.get('underwriter'):
-                basic_fields['包销商'] = rights_info['underwriter']
-
-            if rights_info.get('ex_rights_date'):
-                basic_fields['除权日'] = str(rights_info['ex_rights_date'])
-
-            if rights_info.get('rights_trading_start'):
-                basic_fields['供股权开始买卖'] = str(rights_info['rights_trading_start'])
-
-            if rights_info.get('rights_trading_end'):
-                basic_fields['供股权结束买卖'] = str(rights_info['rights_trading_end'])
-
-            if rights_info.get('final_payment_date'):
-                basic_fields['最后付款'] = str(rights_info['final_payment_date'])
-
-            if rights_info.get('result_announcement_date'):
-                basic_fields['公布结果'] = str(rights_info['result_announcement_date'])
-
-            if rights_info.get('allotment_date'):
-                basic_fields['派送日'] = str(rights_info['allotment_date'])
-
-            if rights_info.get('status'):
-                basic_fields['状态'] = rights_info['status']
-
-            # 对于没有直接映射的字段，设置为默认值
-            default_fields = {'创建时间': str(rights_info.get('created_at', '数据未录入')),
-                '更新时间': str(rights_info.get('updated_at', '数据未录入'))}
-
-            # 添加默认字段（只有在不存在时才添加）
-            for field_name, default_value in default_fields.items():
-                if field_name not in basic_fields:
-                    basic_fields[field_name] = default_value
-
-            # 对于仍然缺失的字段，标记为"数据未录入"
-            all_expected_fields = ['股票代码', '公司名称', '公告日期', '供股价（港币）', '供股价溢价(折让)文本',
-                '供股价溢价(折让)比例', '供股比例', '现价（港币）', '现价溢价(折让)文本', '现价溢价(折让)比例',
-                '合/拆/红股', '包销商', '除权日', '供股权开始买卖', '供股权结束买卖', '最后付款', '公布结果', '派送日',
-                '状态', '创建时间', '更新时间']
-
-            for field_name in all_expected_fields:
-                if field_name not in basic_fields:
-                    basic_fields[field_name] = '数据未录入'
-
-            logger.info(f"从rights_issue表构建完整基础信息：{len(basic_fields)}个字段")
+            logger.info(f"从 rights_issue 表构建基础信息（最新一条）：{len(basic_fields)} 个字段")
             return basic_fields
 
         except Exception as e:
-            logger.error(f"ClickHouse rights_issue表查询失败: {e}")
+            logger.error(f"ClickHouse rights_issue 表查询失败: {e}")
             return {}
 
     def _load_system_prompt(self) -> str:
