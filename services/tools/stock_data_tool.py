@@ -200,7 +200,7 @@ class StockDataTool(BaseCapability):
                 await self._fetch_dual_time_price_data(request, response)
             # 如果需要实时价格且未通过CCASS获取
             elif request.include_price and not response.current_price_hkd:
-                price_result = await self.price_api.get_stock_price_data(request.stock_code)
+                price_result = await self.price_api.get_stock_price_data(request.stock_code, prefer_source='yfinance')
                 
                 if price_result.get('success'):
                     response.current_price_hkd = price_result.get('current_price_hkd')
@@ -232,7 +232,8 @@ class StockDataTool(BaseCapability):
         try:
             dual_time_result = await self.price_api.get_dual_time_stock_data(
                 request.stock_code, 
-                request.announcement_date
+                request.announcement_date,
+                prefer_source='yfinance'
             )
             
             if dual_time_result.get('success'):
@@ -249,7 +250,7 @@ class StockDataTool(BaseCapability):
                     response.market_cap_hkd = Decimal(str(dual_time_result['current_market_cap_hkd']))
                 
                 # 价格变化比例
-                if dual_time_result.get('price_change_ratio'):
+                if dual_time_result.get('price_change_ratio') is not None:
                     response.price_change_ratio = Decimal(str(dual_time_result['price_change_ratio']))
                 
                 # 数据源信息
