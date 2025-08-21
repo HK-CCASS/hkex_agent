@@ -1,19 +1,21 @@
+# -*- coding: utf-8 -*-
 """
-承销信息字段提取器
+承销信息字段提取器（增强修正版 + 包销商名称）
 
-流程组4：承销信息LLM提取器，专门提取承销安排、费率和相关信息。
+在现有增强修正版基础上新增：
+1) 目标字段新增「包销商名称」。
+2) ClickHouse basic_info["包销商"/"underwriter"] 判定中，值为 "-" 也视为无包销商。
+3) 非包销/尽力配售：四字段一律输出「不适用」；包销时优先使用 context 的包销商名称。
 
-目标字段（3个）：
-- 承销股份数（股）
-- 承销费率
-- 承销费金额（港元）
-
-作者: HKEX分析团队
-版本: 1.0.0
+其余保持原版能力：
+- 包销/非包销判定
+- 三算一（fee = shares × price × rate）
+- 数值鲁棒解析与标准化（股数/费率/金额）
 """
 
 import logging
 import re
+from typing import Optional
 
 from ..field_category_extractor import BaseFieldExtractor
 
@@ -22,272 +24,301 @@ logger = logging.getLogger(__name__)
 
 class UnderwritingExtractor(BaseFieldExtractor):
     """
-    承销信息字段提取器
-    
-    专门提取承销相关的费率、金额和股份信息。
-    使用专业的承销安排分析LLM和向量搜索。
+    承销信息字段提取器（增强修正版 + 包销商名称）
     """
-    
+
     def __init__(self):
-        target_fields = [
-            "承销股份数（股）",
-            "承销费率",
-            "承销费金额（港元）"
-        ]
-        
+        target_fields = ["包销商名称",  # ✅ 新增字段
+            "承销股份数（股）", "承销费率", "承销费金额（港元）", ]
         super().__init__("承销信息", target_fields)
-        logger.info("承销信息字段提取器初始化完成")
-    
+        logger.info("承销信息字段提取器（增强修正版+包销商名称）初始化完成")
+
+    # ---------------------------
+    # 提示词与召回
+    # ---------------------------
     def _load_system_prompt(self) -> str:
-        """加载承销信息专家系统提示词"""
-        return """
-你是专业的承销安排分析专家，专门提取承销相关的费率、金额和股份信息。
+        return r"""
+你是“承销/包销安排”抽取专家。请从公告/通函中识别是否为【包销】还是【非包销/尽力配售】；
+仅在【包销】情形下填写以下字段；若为【非包销/尽力配售】则四项一律输出“ 不适用 ”。
 
-专业领域：
-1. 承销股份数（股）：承销商承销的股份数量
-2. 承销费率：承销商收取的承销费率（百分比）
-3. 承销费金额（港元）：承销商收取的承销费总金额
+【目标字段（4）】
+- 包销商名称：承销（包销）机构名称（如为联合包销，尽量列首名或主承销）
+- 承销股份数（股）：承销商承诺承销的股份数量（千分位+“股”）
+- 承销费率：承销/包销佣金率（两位小数百分比，如“1.50%”）
+- 承销费金额（港元）：承销商收取的承销费（千分位+“港元”）
 
-数据源优化：
-- 系统已集成ClickHouse数据库"包销商"字段进行智能预判断
-- 若数据库显示无包销商（空值、"-"、"无"等），所有字段直接输出"不适用"
-- 若数据库显示有包销商，则正常进行LLM提取分析
+【判定规则】
+- 文本出现“非包销/不设包销/not underwritten/no underwriting/按尽力基准/placing/配售代理”
+  → 归类为【非包销/尽力配售】，四字段全部“ 不适用 ”
+- 文本出现“包销/承销/underwriting/underwriter/包销协议”且无前述非包销表述 → 归类为【包销】
+- 优先以外部结构化信息（如 basic_info.包销商/underwriter）为准：为空/无/“-”/非包销 → 直接判【非包销】
 
-专业要求：
-1. 股份数使用千分位分隔符并包含"股"单位
-2. 费率使用百分比格式，保留2位小数
-3. 金额以港元为单位，使用千分位分隔符
+【三算一（仅在包销时，且上下文不矛盾时）】
+- 承销费 = 承销股份数 × 认购价 × 承销费率
+- 若缺一，且另两项与“认购价/发行价/供股价”能解析→推算缺失项，并在值后加“（推算）”
+- 认购价优先来自结构化 basic_info；文本可用时也可解析（如“认购价每股0.07港元”）
 
-承销类型识别：
-- 全额包销：承销商承诺购买全部未认购股份
-- 部分包销：承销商承诺购买部分未认购股份
-- 代销/配售：不承诺购买，仅代理销售
-- 非包销：无承销安排
+【数值与格式】
+- 股份数：千分位+“股”；金额：千分位+“港元”；费率：两位小数百分比
+- 中文量词（万/百万/亿/十亿）与英文（million/billion）要换算
+- 无法可靠识别 → “文档未提及”（但若非包销 → “不适用”）
 
-重要概念：
-- 承销费 = 承销股份数 × 供股价 × 承销费率
-- 承销费率通常在1%-5%之间
-- 非包销情况下，所有承销字段应为"不适用"
-
-提取重点：
-- 在承销协议、包销安排章节查找
-- 关注"包销"、"承销"、"underwriting"等关键词
-- 识别费率的具体百分比
-- 注意区分承销费和其他发行费用
-
-数值处理：
-- 股份数使用千分位分隔符
-- 费率保留2位小数并加"%"
-- 金额使用千分位分隔符并含"港元"
-
-特殊情况：
-- 优先基于ClickHouse数据库"包销商"字段判断
-- 如发现"非包销"、"不设包销"等，所有字段输出"不适用"
-
-输出格式：严格按照字段名称输出，包含正确单位，一行一个字段。
+请按上述规范抽取并输出。
 """
-    
+
     def _load_recall_query(self) -> str:
-        """加载承销信息召回查询关键词（增强版）"""
-        return "承销 包销 费率 佣金 股份数 金额 港元 underwriting 承销商 包销商 承销费 包销费 承销安排 承销协议 承销服务"
-    
+        return ("承銷 承销 包銷 包销 佣金 費率 费率 金額 金额 港元 underwriting underwriter "
+                "承銷協議 包銷協議 包銷安排 承銷安排 承銷費 包銷費 commission placing 盡力基準 非包銷 不設包銷")
+
+    # ---------------------------
+    # 字段校验与标准化
+    # ---------------------------
     def _validate_specific_field(self, field_name: str, field_value: str, context: dict = None) -> str:
-        """承销信息字段的特定验证"""
-        # 优先检查ClickHouse包销商字段判断是否为非包销情况
-        if context and self._has_no_underwriter_from_clickhouse(context):
-            return "无包销"
-        
-        # 如果ClickHouse没有明确指示无包销商，但LLM未提取到信息，仍返回"文档未提及"
-        if field_value == "文档未提及":
-            return field_value
-        
-        # 检查是否为非包销情况
-        if self._is_non_underwritten(field_value):
-            return "无包销"
-        
-        # 承销股份数验证
-        if "承销股份数" in field_name:
-            formatted_shares = self._format_underwriting_shares(field_value)
-            if formatted_shares:
-                return formatted_shares
-        
-        # 承销费率验证
-        elif "承销费率" in field_name:
-            formatted_rate = self._format_underwriting_rate(field_value)
-            if formatted_rate:
-                return formatted_rate
-        
-        # 承销费金额验证
-        elif "承销费金额" in field_name:
-            formatted_amount = self._format_underwriting_amount(field_value)
-            if formatted_amount:
-                return formatted_amount
-        
-        return field_value
-    
-    def _has_no_underwriter_from_clickhouse(self, context: dict) -> bool:
-        """
-        基于ClickHouse包销商字段判断是否无承销商
-        
-        Args:
-            context: 上下文数据，包含ClickHouse基础信息
-            
-        Returns:
-            bool: True表示无承销商，False表示有承销商或无法确定
-        """
+        # 非包销/尽力配售 → 一律不适用
+        if self._is_non_underwritten_by_context(context) or self._looks_like_non_underwritten(field_value):
+            return "不适用"
+
+        if not field_value or str(field_value).strip() in {"文档未提及", "未提及", "-"}:
+            # 包销商名称若缺失，尝试用 context.basic_info 回填；否则“文档未提及”
+            if field_name == "包销商名称":
+                name = self._underwriter_name_from_context(context)
+                return name if name else "文档未提及"
+            return "文档未提及"
+
+        v = str(field_value).strip()
+
+        if field_name == "包销商名称":
+            # 以 context 优先（若存在）
+            name = self._underwriter_name_from_context(context)
+            return name if name else v
+
+        if field_name == "承销股份数（股）":
+            fmt = self._format_shares(v)
+            return fmt if fmt else "文档未提及"
+
+        if field_name == "承销费率":
+            fmt = self._format_rate(v)
+            return fmt if fmt else "文档未提及"
+
+        if field_name == "承销费金额（港元）":
+            fmt = self._format_amount(v)
+            return fmt if fmt else "文档未提及"
+
+        return v
+
+    # ---------------------------
+    # 生命周期：抽取→标准化→后处理（推算/一致性）
+    # ---------------------------
+    async def extract(self, stock_code: str, context: dict = None):
+        result = await super().extract(stock_code, context)
         try:
-            # 从上下文获取基础信息
-            basic_info = context.get('basic_info', {})
-            underwriter = basic_info.get('包销商') or basic_info.get('underwriter', '')
-            
-            if not underwriter:
-                logger.debug("ClickHouse包销商字段为空，判定为无承销商")
-                return True
-            
-            # 去除空白字符
-            underwriter_clean = underwriter.strip()
-            
-            # 空字符串判断
-            if not underwriter_clean:
-                logger.debug("ClickHouse包销商字段为空白，判定为无承销商")
-                return True
-            
-            # 无效值过滤
-            underwriter_lower = underwriter_clean.lower()
-            invalid_values = {
-                '无', 'n/a', 'na', 'nil', '非包销', '无包销', 
-                '不设包销', '非承销', '不适用', 'not applicable',
-                'not underwritten', 'no underwriting', '-'
-            }
-            
-            if underwriter_lower in invalid_values:
-                logger.debug(f"ClickHouse包销商字段为无效值: {underwriter_clean}，判定为无承销商")
-                return True
-            
-            logger.debug(f"ClickHouse包销商字段有效: {underwriter_clean}，判定为有承销商")
-            return False
-            
-        except Exception as e:
-            logger.warning(f"ClickHouse包销商字段判断异常: {e}，使用其他方式判断")
-            return False
-    
-    def _is_non_underwritten(self, value: str) -> bool:
-        """检查是否为非包销情况"""
-        value_lower = value.lower()
-        non_underwritten_keywords = [
-            '非包销', '无包销', '不设包销', '非承销',
-            'not underwritten', 'no underwriting', 
-            '不适用', 'n/a', 'nil','-'
-        ]
-        
-        return any(keyword in value_lower for keyword in non_underwritten_keywords)
-    
-    def _format_underwriting_shares(self, value: str, context: dict = None) -> str:
-        """格式化承销股份数"""
-        try:
-            # 优先检查ClickHouse包销商字段
-            if context and self._has_no_underwriter_from_clickhouse(context):
-                return "无包销"
-            
-            # 检查非包销情况
-            if self._is_non_underwritten(value):
-                return "无包销"
-            
-            # 提取数字部分
-            clean_value = re.sub(r'[^\d.]', '', value)
-            if not clean_value:
-                return value
-            
-            # 处理中文数词
-            original_value = value.lower()
-            multiplier = 1
-            
-            if any(word in original_value for word in ['十亿', '億', 'billion']):
-                multiplier = 1000000000
-            elif any(word in original_value for word in ['百万', '百萬', 'million']):
-                multiplier = 1000000
-            elif any(word in original_value for word in ['万', '萬']):
-                multiplier = 10000
-            
-            # 转换为股份数
-            base_number = float(clean_value) * multiplier
-            formatted_number = f"{int(base_number):,}"
-            
-            return f"{formatted_number}股"
-            
-        except (ValueError, IndexError):
-            return value
-    
-    def _format_underwriting_rate(self, value: str, context: dict = None) -> str:
-        """格式化承销费率"""
-        try:
-            # 优先检查ClickHouse包销商字段
-            if context and self._has_no_underwriter_from_clickhouse(context):
-                return "无包销"
-            
-            # 检查非包销情况
-            if self._is_non_underwritten(value):
-                return "无包销"
-            
-            # 提取数字部分
-            numbers = re.findall(r'[\d.]+', value)
-            if not numbers:
-                return value
-            
-            rate = float(numbers[0])
-            
-            # 如果数字大于1，可能已经是百分比形式
-            if rate > 1 and "%" in value:
-                return f"{rate:.2f}%"
-            elif rate <= 1:
-                # 小数形式转换为百分比
-                rate *= 100
-                return f"{rate:.2f}%"
+            if not result or not getattr(result, "success", False):
+                return result
+
+            # 若由上下文已判定“非包销”，四字段直接“不适用”
+            if self._is_non_underwritten_by_context(context):
+                result.extracted_fields = {"包销商名称": "不适用", "承销股份数（股）": "不适用", "承销费率": "不适用",
+                    "承销费金额（港元）": "不适用", }
+                result.fields_count = 4
+                return result
+
+            ef = dict(result.extracted_fields or {})
+
+            # 单字段标准化
+            for k in ["包销商名称", "承销股份数（股）", "承销费率", "承销费金额（港元）"]:
+                ef[k] = self._validate_specific_field(k, ef.get(k, ""), context=context)
+
+            # 若任一字段标为“不适用”，说明整体非包销，统一为不适用（避免混杂）
+            if any(ef.get(k) == "不适用" for k in ef):
+                ef = {k: "不适用" for k in ef}
             else:
-                # 假设是百分比数值
-                return f"{rate:.2f}%"
-            
-        except (ValueError, IndexError):
-            # 确保有%符号
-            if "%" not in value and any(char.isdigit() for char in value):
-                return f"{value}%"
-            return value
-    
-    def _format_underwriting_amount(self, value: str, context: dict = None) -> str:
-        """格式化承销费金额"""
+                # —— 包销情形下做“三算一”推算 ——
+                shares = self._parse_int_from_shares(ef.get("承销股份数（股）"))
+                rate = self._parse_rate(ef.get("承销费率"))
+                fee = self._parse_int_from_amount(ef.get("承销费金额（港元）"))
+                price = self._best_offer_price(context)  # 认购价/发行价/供股价
+
+                # 1) 推算金额
+                if fee is None and shares is not None and rate is not None and price is not None:
+                    est = int(round(shares * price * rate))
+                    ef["承销费金额（港元）"] = f"{est:,}港元（推算）"
+
+                # 2) 推算费率
+                if rate is None and fee is not None and shares is not None and price is not None and shares * price > 0:
+                    est = fee / (shares * price)
+                    ef["承销费率"] = f"{est * 100:.2f}%（推算）"
+
+                # 3) 推算承销股份数
+                if shares is None and fee is not None and rate is not None and price is not None and rate * price > 0:
+                    est = int(round(fee / (rate * price)))
+                    ef["承销股份数（股）"] = f"{est:,}股（推算）"
+
+                # 最终再次标准化（保证格式）
+                for k in ["承销股份数（股）", "承销费率", "承销费金额（港元）"]:
+                    ef[k] = self._validate_specific_field(k, ef.get(k, ""), context=context)
+
+                # 包销商名称最终回填（若仍缺）
+                if not ef.get("包销商名称") or ef["包销商名称"] == "文档未提及":
+                    name = self._underwriter_name_from_context(context)
+                    if name:
+                        ef["包销商名称"] = name
+
+            result.extracted_fields = ef
+            result.fields_count = len(ef)
+            return result
+
+        except Exception as e:
+            logger.error(f"[承销信息] 后处理异常: {e}")
+            return result
+
+    # ---------------------------
+    # 判定：是否非包销
+    # ---------------------------
+    def _is_non_underwritten_by_context(self, context: dict) -> bool:
+        """ClickHouse/基础信息优先：空/无/不适用/非包销/'-' → 非包销"""
         try:
-            # 优先检查ClickHouse包销商字段
-            if context and self._has_no_underwriter_from_clickhouse(context):
-                return "无包销"
-            
-            # 检查非包销情况
-            if self._is_non_underwritten(value):
-                return "无包销"
-            
-            # 提取数字部分
-            clean_value = re.sub(r'[^\d.]', '', value)
-            if not clean_value:
-                return value
-            
-            # 处理中文数词
-            original_value = value.lower()
-            multiplier = 1
-            
-            if any(word in original_value for word in ['十亿', '億', 'billion']):
-                multiplier = 1000000000
-            elif any(word in original_value for word in ['百万', '百萬', 'million']):
-                multiplier = 1000000
-            elif any(word in original_value for word in ['万', '萬']):
-                multiplier = 10000
-            
-            # 转换为金额
-            base_amount = float(clean_value) * multiplier
-            formatted_amount = f"{base_amount:,.0f}"
-            
-            return f"{formatted_amount}港元"
-            
-        except (ValueError, IndexError):
-            # 确保有港元单位
-            if "港元" not in value and "HK$" not in value:
-                return f"{value}港元"
-            return value
+            if not context:
+                return False
+            basic = (context.get("basic_info") or {})
+            uv = (basic.get("包销商") or basic.get("underwriter") or "").strip()
+            if not uv:
+                return True
+            uv_low = uv.lower()
+            invalid = {"无", "不適用", "不适用", "非包銷", "非包销", "不設包銷", "不设包销", "not underwritten",
+                "no underwriting", "n/a", "na", "nil", "-",  # ✅ 包含“-”
+            }
+            return uv_low in invalid
+        except Exception:
+            return False
+
+    def _looks_like_non_underwritten(self, text: str) -> bool:
+        if not text:
+            return False
+        low = str(text).lower()
+        keywords = ["非包銷", "非包销", "不設包銷", "不设包销", "not underwritten", "no underwriting", "盡力基準",
+            "尽力基准", "placing", "配售代理"]
+        return any(k in low for k in keywords)
+
+    # ---------------------------
+    # 包销商名称（context 优先）
+    # ---------------------------
+    def _underwriter_name_from_context(self, context: dict) -> Optional[str]:
+        try:
+            if not context:
+                return None
+            basic = context.get("basic_info") or {}
+            uv = (basic.get("包销商") or basic.get("underwriter") or "").strip()
+            if not uv:
+                return None
+            uv_low = uv.lower()
+            invalid = {"无", "不適用", "不适用", "非包銷", "非包销", "不設包銷", "不设包销", "not underwritten",
+                "no underwriting", "n/a", "na", "nil", "-",  # ✅ “-”视为无
+            }
+            return None if uv_low in invalid else uv
+        except Exception:
+            return None
+
+    # ---------------------------
+    # 解析/格式化：股数、费率、金额、认购价
+    # ---------------------------
+    _UNIT_MAP = {"万": 1e4, "萬": 1e4, "百万": 1e6, "百萬": 1e6, "千万": 1e7, "千萬": 1e7, "亿": 1e8, "億": 1e8,
+        "十亿": 1e9, "十億": 1e9, "million": 1e6, "billion": 1e9, }
+
+    def _format_shares(self, text: str) -> Optional[str]:
+        n = self._to_number(text)
+        if n is None or n <= 0:
+            return None
+        if not (1 <= n <= 1e12):  # 合理范围：1～1万亿
+            return None
+        return f"{int(round(n)):,}股"
+
+    def _format_amount(self, text: str) -> Optional[str]:
+        n = self._to_number(text)
+        if n is None or n < 0:
+            return None
+        return f"{int(round(n)):,}港元"
+
+    def _format_rate(self, text: str) -> Optional[str]:
+        if not text:
+            return None
+        s = str(text)
+        m = re.search(r"([-+]?\d+(?:\.\d+)?)\s*%?", s)
+        if not m:
+            return None
+        v = float(m.group(1))
+        pct = (v if "%" in s or v > 1 else (v * 100.0))  # 含%或>1按百分比；≤1按小数
+        if pct < 0 or pct > 100:
+            return None
+        return f"{pct:.2f}%"
+
+    def _parse_int_from_shares(self, text: Optional[str]) -> Optional[int]:
+        if not text or "文档未提及" in text or "不适用" in text:
+            return None
+        m = re.search(r"([0-9][0-9,]*)\s*股", str(text))
+        if not m:
+            return None
+        try:
+            return int(m.group(1).replace(",", ""))
+        except Exception:
+            return None
+
+    def _parse_int_from_amount(self, text: Optional[str]) -> Optional[int]:
+        if not text or "文档未提及" in text or "不适用" in text:
+            return None
+        m = re.search(r"([0-9][0-9,]*)\s*港元", str(text))
+        if not m:
+            return None
+        try:
+            return int(m.group(1).replace(",", ""))
+        except Exception:
+            return None
+
+    def _parse_rate(self, text: Optional[str]) -> Optional[float]:
+        """返回费率的小数（如 1.50% → 0.015）"""
+        if not text or "文档未提及" in text or "不适用" in text:
+            return None
+        m = re.search(r"([-+]?\d+(?:\.\d+)?)\s*%?", str(text))
+        if not m:
+            return None
+        v = float(m.group(1))
+        pct = v / 100.0 if "%" in str(text) or v > 1 else v
+        if pct < 0 or pct > 1:
+            return None
+        return pct
+
+    def _best_offer_price(self, context: dict) -> Optional[float]:
+        """从 context.basic_info 提取“认购价/发行价/供股价”，如：0.07港元/股"""
+        try:
+            if not context:
+                return None
+            basic = context.get("basic_info") or {}
+            candidates = [basic.get("认购价"), basic.get("供股价"), basic.get("发行价"),
+                basic.get("每股供股股份認購價"), basic.get("每股认购价"), ]
+            for val in candidates:
+                if not val:
+                    continue
+                m = re.search(r"([-+]?\d+(?:\.\d+)?)", str(val).replace(",", ""))
+                if not m:
+                    continue
+                price = float(m.group(1))
+                if price > 0:
+                    return price
+            return None
+        except Exception:
+            return None
+
+    def _to_number(self, text: str) -> Optional[float]:
+        if not text:
+            return None
+        s = str(text)
+        m = re.search(r"([-+]?\d+(?:\.\d+)?)", s.replace(",", "").lower())
+        if not m:
+            return None
+        num = float(m.group(1))
+        mul = 1.0
+        low = s.lower()
+        for k, v in self._UNIT_MAP.items():
+            if k in low:
+                mul = v
+                break
+        return num * mul
