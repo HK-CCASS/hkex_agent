@@ -27,6 +27,9 @@ class StockDataRequest:
     include_market_cap: bool = True
     announcement_date: Optional[str] = None  # 公告日期，用于获取历史数据
     include_dual_time_price: bool = False   # 是否包含双时间股价（公告日+当前）
+    include_triple_time_price: bool = False # 是否包含三时间股价（公告日+派送日+当前）
+    include_broker_holdings: bool = False   # 是否包含券商持股数据
+    distribution_date: Optional[str] = None  # 派送日期，用于双时间券商持股分析和三时间股价
 
 
 @dataclass 
@@ -42,6 +45,19 @@ class StockDataResponse:
     announcement_price_hkd: Optional[Decimal] = None
     announcement_market_cap_hkd: Optional[Decimal] = None
     price_change_ratio: Optional[Decimal] = None  # 从公告日到当前的价格变化比例
+    # 新增三时间股价字段
+    distribution_date: Optional[str] = None
+    distribution_price_hkd: Optional[Decimal] = None      # 派送日股价
+    announcement_to_distribution_ratio: Optional[Decimal] = None  # 公告日至派送日价格变化比例
+    distribution_to_current_ratio: Optional[Decimal] = None       # 派送日至当前价格变化比例
+    # 新增券商持股字段
+    announcement_top5_brokers: Optional[int] = None      # 公告日前5券商持股数
+    announcement_top10_brokers: Optional[int] = None     # 公告日前10券商持股数
+    distribution_top5_brokers: Optional[int] = None      # 派送日前5券商持股数
+    distribution_top10_brokers: Optional[int] = None     # 派送日前10券商持股数
+    top5_brokers_change_rate: Optional[str] = None       # 前5券商持股变化率
+    top10_brokers_change_rate: Optional[str] = None      # 前10券商持股变化率
+    distribution_status: Optional[str] = None            # 派送状态（未到派送日/已到派送日）
     data_sources: Dict[str, str] = None
     success: bool = False
     errors: List[str] = None
@@ -124,7 +140,10 @@ class StockDataTool(BaseCapability):
                 include_price=kwargs.get('include_price', True),
                 include_market_cap=kwargs.get('include_market_cap', True),
                 announcement_date=kwargs.get('announcement_date'),
-                include_dual_time_price=kwargs.get('include_dual_time_price', False)
+                include_dual_time_price=kwargs.get('include_dual_time_price', False),
+                include_triple_time_price=kwargs.get('include_triple_time_price', False),
+                include_broker_holdings=kwargs.get('include_broker_holdings', False),
+                distribution_date=kwargs.get('distribution_date')
             )
             
             # 获取综合数据
@@ -148,6 +167,19 @@ class StockDataTool(BaseCapability):
                     'announcement_price_hkd': response.announcement_price_hkd,
                     'announcement_market_cap_hkd': response.announcement_market_cap_hkd,
                     'price_change_ratio': response.price_change_ratio,
+                    # 三时间股价字段
+                    'distribution_date': response.distribution_date,
+                    'distribution_price_hkd': response.distribution_price_hkd,
+                    'announcement_to_distribution_ratio': response.announcement_to_distribution_ratio,
+                    'distribution_to_current_ratio': response.distribution_to_current_ratio,
+                    # 券商持股字段
+                    'announcement_top5_brokers': response.announcement_top5_brokers,
+                    'announcement_top10_brokers': response.announcement_top10_brokers,
+                    'distribution_top5_brokers': response.distribution_top5_brokers,
+                    'distribution_top10_brokers': response.distribution_top10_brokers,
+                    'top5_brokers_change_rate': response.top5_brokers_change_rate,
+                    'top10_brokers_change_rate': response.top10_brokers_change_rate,
+                    'distribution_status': response.distribution_status,
                     'data_sources': response.data_sources
                 },
                 error_message='; '.join(response.errors) if response.errors else None,
@@ -158,7 +190,10 @@ class StockDataTool(BaseCapability):
                         'include_price': request.include_price,
                         'include_market_cap': request.include_market_cap,
                         'announcement_date': request.announcement_date,
-                        'include_dual_time_price': request.include_dual_time_price
+                        'include_dual_time_price': request.include_dual_time_price,
+                        'include_triple_time_price': request.include_triple_time_price,
+                        'include_broker_holdings': request.include_broker_holdings,
+                        'distribution_date': request.distribution_date
                     }
                 }
             )
@@ -175,7 +210,8 @@ class StockDataTool(BaseCapability):
         """获取综合股票数据"""
         response = StockDataResponse(
             stock_code=request.stock_code,
-            announcement_date=request.announcement_date
+            announcement_date=request.announcement_date,
+            distribution_date=request.distribution_date
         )
         
         try:
@@ -195,8 +231,15 @@ class StockDataTool(BaseCapability):
                 else:
                     response.errors.extend(ccass_result.get('errors', []))
             
+            # 如果需要券商持股数据
+            if request.include_broker_holdings and request.announcement_date:
+                await self._fetch_broker_holdings_data(request, response)
+            
+            # 如果需要三时间股价数据
+            if request.include_triple_time_price and request.announcement_date and request.distribution_date:
+                await self._fetch_triple_time_price_data(request, response)
             # 如果需要双时间股价数据
-            if request.include_dual_time_price and request.announcement_date:
+            elif request.include_dual_time_price and request.announcement_date:
                 await self._fetch_dual_time_price_data(request, response)
             # 如果需要实时价格且未通过CCASS获取
             elif request.include_price and not response.current_price_hkd:
@@ -217,7 +260,10 @@ class StockDataTool(BaseCapability):
                 response.market_cap_hkd is not None or
                 response.free_float_ratio is not None or
                 response.ccass_change_5d is not None or
-                response.announcement_price_hkd is not None
+                response.announcement_price_hkd is not None or
+                response.distribution_price_hkd is not None or
+                response.announcement_top5_brokers is not None or
+                response.announcement_top10_brokers is not None
             )
             
             return response
@@ -267,6 +313,100 @@ class StockDataTool(BaseCapability):
             response.errors.append(error_msg)
             self.logger.error(f"{error_msg} - {request.stock_code}")
     
+    async def _fetch_triple_time_price_data(self, request: StockDataRequest, response: StockDataResponse) -> None:
+        """获取三时间股价数据（公告日 + 派送日 + 当前）"""
+        try:
+            triple_time_result = await self.price_api.get_triple_time_stock_data(
+                request.stock_code, 
+                request.announcement_date,
+                request.distribution_date,
+                prefer_source='yfinance'
+            )
+            
+            if triple_time_result.get('success'):
+                # 公告日数据
+                if triple_time_result.get('announcement_price_hkd'):
+                    response.announcement_price_hkd = Decimal(str(triple_time_result['announcement_price_hkd']))
+                if triple_time_result.get('announcement_market_cap_hkd'):
+                    response.announcement_market_cap_hkd = Decimal(str(triple_time_result['announcement_market_cap_hkd']))
+                
+                # 派送日数据
+                if triple_time_result.get('distribution_price_hkd'):
+                    response.distribution_price_hkd = Decimal(str(triple_time_result['distribution_price_hkd']))
+                
+                # 当前数据
+                if triple_time_result.get('current_price_hkd'):
+                    response.current_price_hkd = Decimal(str(triple_time_result['current_price_hkd']))
+                if triple_time_result.get('current_market_cap_hkd'):
+                    response.market_cap_hkd = Decimal(str(triple_time_result['current_market_cap_hkd']))
+                
+                # 价格变化比例
+                if triple_time_result.get('price_change_ratio') is not None:
+                    response.price_change_ratio = Decimal(str(triple_time_result['price_change_ratio']))
+                if triple_time_result.get('announcement_to_distribution_ratio') is not None:
+                    response.announcement_to_distribution_ratio = Decimal(str(triple_time_result['announcement_to_distribution_ratio']))
+                if triple_time_result.get('distribution_to_current_ratio') is not None:
+                    response.distribution_to_current_ratio = Decimal(str(triple_time_result['distribution_to_current_ratio']))
+                
+                # 数据源信息
+                response.data_sources.update(triple_time_result.get('data_sources', {}))
+                
+                self.logger.info(f"三时间股价数据获取成功 {request.stock_code}: 公告日={response.announcement_price_hkd}, 派送日={response.distribution_price_hkd}, 当前={response.current_price_hkd}")
+            else:
+                errors = triple_time_result.get('errors', [])
+                response.errors.extend(errors)
+                self.logger.warning(f"三时间股价获取失败 {request.stock_code}: {errors}")
+                
+        except Exception as e:
+            error_msg = f"三时间股价数据获取异常: {str(e)}"
+            response.errors.append(error_msg)
+            self.logger.error(f"{error_msg} - {request.stock_code}")
+    
+    async def _fetch_broker_holdings_data(self, request: StockDataRequest, response: StockDataResponse) -> None:
+        """获取券商持股数据（公告日和派送日）"""
+        try:
+            # 获取双时间券商持股数据
+            broker_result = await self.ccass_fetcher.get_dual_time_broker_holdings(
+                request.stock_code,
+                request.announcement_date,
+                request.distribution_date
+            )
+            
+            if broker_result.get('success'):
+                # 公告日数据
+                announcement_data = broker_result.get('announcement_data', {})
+                if announcement_data and announcement_data.get('success'):
+                    response.announcement_top5_brokers = announcement_data.get('top_5_brokers')
+                    response.announcement_top10_brokers = announcement_data.get('top_10_brokers')
+                
+                # 派送日数据
+                distribution_data = broker_result.get('distribution_data', {})
+                if distribution_data and distribution_data.get('success'):
+                    response.distribution_top5_brokers = distribution_data.get('top_5_brokers')
+                    response.distribution_top10_brokers = distribution_data.get('top_10_brokers')
+                
+                # 变化率数据
+                change_rates = broker_result.get('change_rates', {})
+                response.top5_brokers_change_rate = change_rates.get('top_5_change')
+                response.top10_brokers_change_rate = change_rates.get('top_10_change')
+                
+                # 派送状态
+                response.distribution_status = broker_result.get('distribution_status', '未到派送日')
+                
+                # 更新数据源
+                response.data_sources['broker_holdings'] = 'ccass_database'
+                
+                self.logger.info(f"券商持股数据获取成功 {request.stock_code}: 公告日={announcement_data.get('record_date') if announcement_data else 'N/A'}")
+            else:
+                errors = broker_result.get('errors', [])
+                response.errors.extend(errors)
+                self.logger.warning(f"券商持股获取失败 {request.stock_code}: {errors}")
+                
+        except Exception as e:
+            error_msg = f"券商持股数据获取异常: {str(e)}"
+            response.errors.append(error_msg)
+            self.logger.error(f"{error_msg} - {request.stock_code}")
+    
     async def get_dual_time_stock_data(self, stock_code: str, announcement_date: str, **kwargs) -> CapabilityResult:
         """
         专用接口：获取双时间股价数据（公告日 + 当前）
@@ -283,6 +423,54 @@ class StockDataTool(BaseCapability):
             stock_code=stock_code,
             announcement_date=announcement_date,
             include_dual_time_price=True,
+            include_ccass=kwargs.get('include_ccass', True),
+            include_price=True,
+            include_market_cap=kwargs.get('include_market_cap', True)
+        )
+    
+    async def get_broker_holdings_data(self, stock_code: str, announcement_date: str, 
+                                     distribution_date: str = None, **kwargs) -> CapabilityResult:
+        """
+        专用接口：获取券商持股数据（公告日和派送日）
+        
+        Args:
+            stock_code: 股票代码
+            announcement_date: 公告日期 (YYYY-MM-DD格式)
+            distribution_date: 派送日期 (YYYY-MM-DD格式)，可选
+            **kwargs: 其他参数
+        
+        Returns:
+            CapabilityResult: 包含券商持股数据
+        """
+        return await self.execute(
+            stock_code=stock_code,
+            announcement_date=announcement_date,
+            distribution_date=distribution_date,
+            include_broker_holdings=True,
+            include_ccass=kwargs.get('include_ccass', False),
+            include_price=kwargs.get('include_price', False),
+            include_market_cap=kwargs.get('include_market_cap', False)
+        )
+    
+    async def get_triple_time_stock_data(self, stock_code: str, announcement_date: str, 
+                                       distribution_date: str, **kwargs) -> CapabilityResult:
+        """
+        专用接口：获取三时间股价数据（公告日 + 派送日 + 当前）
+        
+        Args:
+            stock_code: 股票代码
+            announcement_date: 公告日期 (YYYY-MM-DD格式)
+            distribution_date: 派送日期 (YYYY-MM-DD格式)
+            **kwargs: 其他参数
+        
+        Returns:
+            CapabilityResult: 包含三时间股价数据
+        """
+        return await self.execute(
+            stock_code=stock_code,
+            announcement_date=announcement_date,
+            distribution_date=distribution_date,
+            include_triple_time_price=True,
             include_ccass=kwargs.get('include_ccass', True),
             include_price=True,
             include_market_cap=kwargs.get('include_market_cap', True)
