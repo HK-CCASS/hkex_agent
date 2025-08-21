@@ -1,22 +1,19 @@
+# -*- coding: utf-8 -*-
 """
-股本结构字段提取器
+股本结构字段提取器（修正版：默认“是否涉及改手数”= 否）
 
-财务组1：股本结构LLM提取器，专门提取供股相关的股本数量和结构变化信息。
-
-目标字段（6个）：
-- 供股前已发行股本（股）
-- 供股后已发行股本（股）
-- 供股股份数量（股）
-- 供股比例
-- 改前每手股数
-- 改后每手股数
-
-作者: HKEX分析团队
-版本: 1.0.0
+改动要点：
+1) “是否涉及改手数”口径调整为：
+   - 默认：否
+   - 命中“更改每手/每手将由X变为Y/改为/变更为”等 → 是
+   - 命中“维持不变/不涉及/无需更改”等 → 否
+   （不再输出“文档未提及”，避免歧义）
+2) 其余逻辑沿用增强版：统一口径校验与推算、比例解析、数值清洗、防拼接超长数字等。
 """
 
 import logging
 import re
+from typing import Optional
 
 from ..field_category_extractor import BaseFieldExtractor
 
@@ -25,162 +22,272 @@ logger = logging.getLogger(__name__)
 
 class StockStructureExtractor(BaseFieldExtractor):
     """
-    股本结构字段提取器
-    
+    股本结构字段提取器（修正版）
+
     专门提取供股前后的股本数量、比例和结构变化信息。
-    使用专业的股本结构分析LLM和向量搜索。
+    支持「资本重组（合并/分拆/削减/经调整）→ 更改每手 → 供股」的复合公告。
     """
 
     def __init__(self):
-        target_fields = ["供股前已发行股本（股）", "供股后已发行股本（股）", "供股股份数量（股）", "供股比例", "改前每手股数",
-            "改后每手股数"]
-
+        target_fields = [
+            "供股前已发行股本（股）",
+            "供股后已发行股本（股）",
+            "供股股份数量（股）",
+            "供股比例",
+            "改前每手股数",
+            "改后每手股数",
+            "是否涉及改手数",  # 修正版的默认口径：否
+        ]
         super().__init__("股本结构", target_fields)
-        logger.info("股本结构字段提取器初始化完成")
+        logger.info("股本结构字段提取器（修正版）初始化完成")
 
     def _load_system_prompt(self) -> str:
-        """加载股本结构专家系统提示词"""
-        return """
-        你是专业的股本结构分析专家，专门从港交所公告/通函中提取供股导致的股本数量与结构变化信息，并进行一致性校验与歧义消解。
-        
-        【术语与口径（务必准确区分）】
-        - 供股前已发行股本（股）：供股实施前的“已发行股份总数”（不包含本次供股新增）。
-        - 供股后已发行股本（股）：仅因本次供股“扩大后的已发行股份总数”。若同时发生合股/拆股，须先按公告口径将供股口径统一至“经调整股份”后再计算。
-        - 供股股份数量（股）：本次供股计划（或实际）发行的新股数量（不含承配人超额配售权等与供股无关的其他发行）。
-        - 供股比例：标准化为“X供Y”或“每X股供Y股”；同义表述包括“每持有X股（现有/经调整/合并）股份可获配发Y股供股股份”等。
-        - 改前/改后每手股数：仅指“买卖单位（Board lot）”的调整，若公告明确“不涉及改手数”，请标注为“不涉及”。
-        
-        【歧义消解（必须遵循）】
-        - “经调整股份/合并股份/拆细股份/合股/拆股”→先识别调整基准，再在相同口径下提取“供股前后”与“比例”。切勿把“合股后股本”误当“供股后股本”。
-        - “扩大后股本/总股本/已发行股份/发行后/完成后”需结合上下文判断是否仅因供股扩大，或包含其他企业行为（回购/配股/可转债转换等）。仅能归属于本次供股导致的变化方可计入。
-        - 若公告给出“最大情形/假设无转换/无行权”与“实际结果”，优先输出“实际结果”；如仅有假设情形，请注明“（假设情形）”。
-        
-        【一致性与计算（必须校验）】
-        - 校验式：供股后股本 ≈ 供股前股本 + 供股股份数量（在同一口径下）。
-        - 若提供的三个字段中有两个，可推算第三个；但仅在上下文无矛盾时进行，并在值后加“（推算）”。
-        - 合理范围：股本数值通常在 1万～1万亿股之间；每手股数常见范围为 50～2,000,000（极端值需结合公告原文确认）。
-        - 数字格式：必须以“股”为单位，使用千分位分隔，如“1,234,567,890股”。
-        
-        【提取重点与触发词】
-        - 关注章节：已发行股份、股本、股本变动、供股、认购、经调整股份、合股/拆股/买卖单位/每手股数/Board lot、交易单位。
-        - 改手数触发词：改手/每手/买卖单位/交易单位/board lot/每手由X股改为Y股/每手将由X股变更为Y股/每手维持不变/不涉及改手数。
-        
-        【输出要求（严格遵守，一行一个字段，中文冒号“：”分隔）】
-        - 供股前已发行股本（股）：<数值千分位+“股”或“文档未提及”>
-        - 供股后已发行股本（股）：<同上>
-        - 供股股份数量（股）：<同上>
-        - 供股比例：<“X供Y”或“每X股供Y股”或“文档未提及”>
-        - 改前每手股数：<“不涉及”/“文档未提及”/数值+“股”>
-        - 改后每手股数：<“不涉及”/“文档未提及”/数值+“股”>
-        - 是否涉及改手数：<是/否/文档未提及>
-        
-        【格式规范与清洗】
-        - 必须输出单位“股”；中文数字需转换为阿拉伯数字并加千分位；英文 million/billion 要换算为 10^6/10^9。
-        - 严禁将两个不相邻数字串联为超长数字；对于异常长或异常小的数字，保留原文并在末尾加“（待核）”。
-        - 如遇多版本（预期/实际）或多场景（有/无其他企业行为）的数值，优先“实际完成值”，并避免跨场景拼接。
-        
-        【失败/缺失策略】
-        - 若文档确未披露，使用“文档未提及”；改手数未提及且没有否定性表述，则“是否涉及改手数：文档未提及”。
-        
-        请严格按上述规范提取并输出结果。
+        """加载股本结构专家系统提示词（与增强版一致，仅强调同一口径与输出规范）"""
+        return r"""
+你是专业的股本结构分析专家，专门从港交所公告/通函中提取供股导致的股本数量与结构变化信息，并做一致性校验与歧义消解。
 
+【术语与口径（务必统一）】
+- 供股前已发行股本（股）：供股实施前的“已发行股份总数”。如公告存在“资本重组（合并/分拆/面值调整/经调整股份）”，请在同一口径下识别（优先使用“经调整股份”口径）。
+- 供股后已发行股本（股）：仅因本次供股完成后的“已发行股份总数”（同一口径）。切勿把“合股/分拆后”的股本误当“供股后股本”。
+- 供股股份数量（股）：本次供股实际/计划发行的新股数量（不含其他发行）。优先“实际完成值”，若仅有最大/假设值，需标注“（假设情形）”。
+- 供股比例：标准化为“X供Y”或“每X股供Y股”；可来自“每持有X（阿拉伯+括号数字）股经调整股份获发Y（阿拉伯+括号数字）股供股股份”等表述。
+- 改前/改后每手股数：仅指“买卖单位（Board lot）”，若明确“维持不变/不涉及”，则标注“不涉及”；并输出“是否涉及改手数”。
+
+【一致性与推算（必须校验）】
+- 校验式：供股后股本 ≈ 供股前股本 + 供股股份数量（同一口径）。
+- 若三者中缺一项，且上下文无矛盾时，可推算并在值后标注“（推算）”。
+- 合理范围：股本 1万～1万亿股；每手 50～2,000,000。超出范围请保留原文并标注“（待核）”。
+
+【输出要求（严格遵守，一行一个字段，中文冒号“：”分隔）】
+- 供股前已发行股本（股）：<千分位+“股” 或 “文档未提及”>
+- 供股后已发行股本（股）：<同上>
+- 供股股份数量（股）：<同上>
+- 供股比例：<“每X股供Y股”或“X供Y”或“文档未提及”>
+- 改前每手股数：<“不涉及”/“文档未提及”/数值+“股”>
+- 改后每手股数：<“不涉及”/“文档未提及”/数值+“股”>
+- 是否涉及改手数：<是/否>   # 修正版要求：默认“否”，仅有证据时为“是”
+
+请按上述规范提取并输出结果。
 """
 
     def _load_recall_query(self) -> str:
-        """加载股本结构召回查询关键词（增强版）"""
-        return "供股 股本 股份数量 已发行股份 每手股数 发行 总股本 股本结构 股份 发行股份 已发行 新股 供股股份 每手 买卖单位 交易单位"
+        """加载股本结构召回关键词"""
+        return (
+            "供股 股本 已發行 已发行 經調整 经调整 合併 合并 分拆 面值 調整 變動 结构 "
+            "每手 買賣 單位 交易 單位 board lot 更改 供股股份 比例 暫定配額 完成後 擴大後 發行後"
+        )
 
+    # ------------------------------
+    # 抽取后标准化与校验
+    # ------------------------------
     def _validate_specific_field(self, field_name: str, field_value: str) -> str:
-        """股本结构字段的特定验证"""
-        if field_value == "不涉及”/“文档未提及”":
-            return field_value
+        """字段级标准化与格式统一"""
+        if field_value is None:
+            return "文档未提及"
 
-        # 股本数量字段验证
-        if "股本" in field_name or "股份数量" in field_name:
-            # 提取数字并格式化
-            formatted_value = self._format_stock_number(field_value)
-            if formatted_value:
-                return formatted_value
+        norm = str(field_value).strip()
 
-        # 每手股数验证
-        elif "每手股数" in field_name:
-            # 提取数字部分
-            numbers = re.findall(r'\d+', field_value)
-            if numbers:
-                number = int(numbers[0])
-                return f"{number:,}股"
+        # 通用“未提及/不涉及”快速判断
+        if norm in {"文档未提及", "未提及"}:
+            if field_name == "是否涉及改手数":
+                # 修正版口径：默认“否”
+                return "否"
+            return "文档未提及"
 
-        # 供股比例验证
-        elif field_name == "供股比例":
-            return self._format_rights_ratio(field_value)
+        # 股本数量字段
+        if field_name in {"供股前已发行股本（股）", "供股后已发行股本（股）", "供股股份数量（股）"}:
+            formatted = self._format_stock_number(norm)
+            return formatted if formatted else "文档未提及"
 
-        return field_value
+        # 供股比例
+        if field_name == "供股比例":
+            return self._format_rights_ratio(norm)
 
-    def _format_stock_number(self, value: str) -> str:
-        """格式化股本数量"""
-        try:
-            # 移除非数字字符（除了小数点）
-            clean_value = re.sub(r'[^\d.]', '', value)
+        # 每手股数
+        if field_name in {"改前每手股数", "改后每手股数"}:
+            if any(k in norm for k in ["不涉及", "維持不變", "维持不变", "不變", "不变", "無需更改", "无需更改"]):
+                return "不涉及"
+            n = self._first_int(norm)
+            if n is not None and n > 0:
+                return f"{n:,}股"
+            return "文档未提及"
 
-            if not clean_value:
-                return value
+        # 是否涉及改手数 —— 修正版逻辑（默认否，只有证据才是）
+        if field_name == "是否涉及改手数":
+            # 明确否定语义 → 否
+            if any(t in norm for t in ["不涉及", "維持不變", "维持不变", "不變", "不变", "無需更改", "无需更改"]):
+                return "否"
+            # 明确改手证据 → 是
+            if any(t in norm for t in ["更改每手", "每手將由", "每手将由", "改為", "改为", "變更為", "变更为"]) \
+               or re.search(r"每手\s*\d+.*?\d+", norm):
+                return "是"
+            # 没有提及 → 默认否
+            return "否"
 
-            # 合理性检查：如果清理后的数字字符串过长，可能是错误连接的数字
-            if len(clean_value.replace('.', '')) > 12:  # 超过12位数字(万亿级)认为异常
-                logger.warning(f"检测到异常大数字，可能是LLM错误连接: {value}")
-                return value  # 返回原值，不进行格式化
+        return norm
 
-            # 处理中文数词
-            original_value = value.lower()
-            multiplier = 1
+    # ------------------------------
+    # 抽取完成后的一致性校验与推算
+    # ------------------------------
+    def postprocess(self, extracted: dict) -> dict:
+        """
+        统一口径下进行“前/后/数量”的一致性校验与必要推算；
+        并基于改前/改后每手数再次回填“是否涉及改手数”（以“是”为优先）。
+        """
+        ef = dict(extracted or {})
 
-            if any(word in original_value for word in ['十亿', '億', 'billion']):
-                multiplier = 1000000000
-            elif any(word in original_value for word in ['百万', '百萬', 'million']):
-                multiplier = 1000000
-            elif any(word in original_value for word in ['万', '萬']):
-                multiplier = 10000
+        # 标准化主要字段
+        for k in [
+            "供股前已发行股本（股）",
+            "供股后已发行股本（股）",
+            "供股股份数量（股）",
+            "供股比例",
+            "改前每手股数",
+            "改后每手股数",
+            "是否涉及改手数",
+        ]:
+            if k in ef:
+                ef[k] = self._validate_specific_field(k, ef.get(k, ""))
+            else:
+                # 若“是否涉及改手数”未出现在抽取结果中，按修正版默认：否
+                if k == "是否涉及改手数":
+                    ef[k] = "否"
 
-            # 转换为数字
-            base_number = float(clean_value) * multiplier
+        # 一致性校验与推算
+        pre = self._parse_int_from_formatted(ef.get("供股前已发行股本（股）"))
+        post = self._parse_int_from_formatted(ef.get("供股后已发行股本（股）"))
+        qty = self._parse_int_from_formatted(ef.get("供股股份数量（股）"))
 
-            # 二次合理性检查：股本数量合理范围(1万-1万亿股)
-            if base_number > 1e12 or base_number < 1e4:
-                logger.warning(f"股本数量超出合理范围({base_number:,.0f})，可能是错误数据: {value}")
-                return value  # 返回原值
+        if pre and post and not qty and post >= pre:
+            qty_calc = post - pre
+            ef["供股股份数量（股）"] = f"{qty_calc:,}股（推算）"
+        elif pre and qty and not post:
+            post_calc = pre + qty
+            ef["供股后已发行股本（股）"] = f"{post_calc:,}股（推算）"
+        elif post and qty and not pre and post >= qty:
+            pre_calc = post - qty
+            ef["供股前已发行股本（股）"] = f"{pre_calc:,}股（推算）"
 
-            formatted_number = f"{int(base_number):,}"
+        # 再次基于改前/改后每手差异，提升为“是”
+        pre_lot = self._parse_int_from_formatted(ef.get("改前每手股数"))
+        post_lot = self._parse_int_from_formatted(ef.get("改后每手股数"))
+        if pre_lot and post_lot and pre_lot != post_lot:
+            ef["是否涉及改手数"] = "是"
 
-            return f"{formatted_number}股"
+        return ef
 
-        except (ValueError, IndexError):
+    # ------------------------------
+    # 工具方法：解析与格式化
+    # ------------------------------
+    def _format_stock_number(self, value: str) -> Optional[str]:
+        """
+        格式化股本数量，返回“千分位+股”；数值异常则返回原文。
+        支持：中文量词（万/百万/十亿/億）、英文量词（million/billion）。
+        """
+        n = self._to_number(value)
+        if n is None:
+            return None
+        if not (1e4 <= n <= 1e12):  # 合理范围：1万～1万亿股
+            logger.warning(f"[股本结构] 数值超常：{n:,.0f} ← {value}")
             return value
+        return f"{int(round(n)):,}股"
 
-    def _format_rights_ratio(self, value: str) -> str:
-        """格式化供股比例"""
+    def _format_rights_ratio(self, text: str) -> str:
+        """
+        供股比例标准化优先输出“每X股供Y股”，兼容：
+        - 每X股…供/获发Y股
+        - 每持有X(数字)股…获发Y(数字)股…
+        - X供Y
+        - X:Y / X/Y
+        """
+        s = (text or "").strip()
+
+        m = re.search(r"每\s*([0-9]+)\s*股.*?(?:供|獲發|获发)\s*([0-9]+)\s*股", s)
+        if m:
+            return f"每{int(m.group(1))}股供{int(m.group(2))}股"
+
+        m = re.search(r"每持有\s*([0-9]+)\s*(?:\([0-9]+\))?\s*股.*?(?:獲發|获发)\s*([0-9]+)\s*(?:\([0-9]+\))?\s*股", s)
+        if m:
+            return f"每{int(m.group(1))}股供{int(m.group(2))}股"
+
+        m = re.search(r"(\d+)\s*供\s*(\d+)", s)
+        if m:
+            return f"每{int(m.group(1))}股供{int(m.group(2))}股"
+
+        m = re.search(r"(\d+)\s*[:/]\s*(\d+)", s)
+        if m:
+            return f"每{int(m.group(1))}股供{int(m.group(2))}股"
+
+        nums = re.findall(r"([0-9]+)\s*股", s)
+        if len(nums) >= 2:
+            return f"每{int(nums[0])}股供{int(nums[1])}股"
+
+        return "文档未提及"
+
+    def _to_number(self, value: str) -> Optional[float]:
+        """将文本解析为数值（支持千分位/中文量词/英文量词）"""
+        if not value:
+            return None
+        s = str(value)
+        s_norm = s.replace(",", "").replace("，", "").replace("股", "").strip().lower()
+
+        mul = 1.0
+        if any(w in s for w in ["十亿", "十億"]):
+            mul = 1_000_000_000.0
+        elif any(w in s for w in ["亿", "億"]):
+            mul = 100_000_000.0
+        elif any(w in s for w in ["百万", "百萬"]):
+            mul = 1_000_000.0
+        elif "万" in s or "萬" in s:
+            mul = 10_000.0
+        if "billion" in s_norm:
+            mul = 1_000_000_000.0
+        elif "million" in s_norm:
+            mul = 1_000_000.0
+
+        m = re.search(r"[-+]?\d+(?:\.\d+)?", s_norm)
+        if not m:
+            return None
         try:
-            # 查找"X供Y"模式
-            ratio_match = re.search(r'(\d+)[供:](\d+)', value)
-            if ratio_match:
-                return f"{ratio_match.group(1)}供{ratio_match.group(2)}"
-
-            # 查找"每X股供Y股"模式
-            every_match = re.search(r'每(\d+)股.*?供(\d+)股', value)
-            if every_match:
-                x, y = every_match.groups()
-                return f"每{x}股供{y}股"
-
-            # 查找"X:Y"模式
-            colon_match = re.search(r'(\d+):(\d+)', value)
-            if colon_match:
-                return f"{colon_match.group(1)}供{colon_match.group(2)}"
-
-            # 查找分数模式如"1/2"
-            fraction_match = re.search(r'(\d+)/(\d+)', value)
-            if fraction_match:
-                return f"{fraction_match.group(1)}供{fraction_match.group(2)}"
-
-            return value
-
+            return float(m.group(0)) * mul
         except Exception:
-            return value
+            return None
+
+    def _first_int(self, text: str) -> Optional[int]:
+        """提取第一个正整数"""
+        if not text:
+            return None
+        m = re.search(r"\d+", str(text))
+        return int(m.group(0)) if m else None
+
+    def _parse_int_from_formatted(self, text: Optional[str]) -> Optional[int]:
+        """解析形如 '1,234股' 或 '1,234股（推算）' 或 '不涉及' 的整数部分"""
+        if not text:
+            return None
+        t = str(text)
+        if any(k in t for k in ["文档未提及", "不涉及"]):
+            return None
+        m = re.search(r"([0-9][0-9,]*)\s*股", t)
+        if not m:
+            return None
+        try:
+            return int(m.group(1).replace(",", ""))
+        except Exception:
+            return None
+
+    # ------------------------------
+    # 生命周期钩子：在上层标准流程后进行一致性处理
+    # ------------------------------
+    async def extract(self, stock_code: str, context: dict = None):
+        """
+        走基类抽取 → 字段标准化 → 一致性校验/推算 → 返回
+        """
+        result = await super().extract(stock_code, context)
+        try:
+            if result and getattr(result, "success", False):
+                result.extracted_fields = self.postprocess(result.extracted_fields)
+                result.fields_count = len(result.extracted_fields or {})
+            return result
+        except Exception as e:
+            logger.error(f"[股本结构] 后处理异常: {e}")
+            return result
