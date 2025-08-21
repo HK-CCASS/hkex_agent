@@ -1,18 +1,27 @@
 # -*- coding: utf-8 -*-
 """
-承销信息字段提取器（Milvus 纯文本版：去 ClickHouse）
+包销信息字段提取器（Milvus 纯文本最终版）
 
-更新要点（v1.3.2）：
-1) 移除任何 ClickHouse 字段（如 rights_price）的读取；完全依赖 Milvus 召回文本/上下文片段抽取认购价。
-2) _best_offer_price() 仅从上下文的“文本容器”解析价格（支持 raw_text/doc_text/pdf_text/ocr_text/full_text/llm_context
-   以及常见 Milvus 命中结构：milvus_hits / milvus_snippets / hits[*].text）。
-3) 其余逻辑保持：包销商名称鲁棒抽取、回填与文本挖掘、“三算一”推断、格式化规范、尽力基准包销的误判豁免。
+特性（v1.4.1）：
+1) 完全移除 ClickHouse 依赖；认购价/发行价/供股价仅从 Milvus 召回的文本上下文解析。
+2) 统一术语：承销 → 包销。目标字段：
+    - 包销商名称
+    - 包销股份数（股）
+    - 包销费率
+    - 包销费金额（港元）
+3) 鲁棒名称提取：支持多别名、嵌套 dict/list、JSON 字符串、无效值过滤（含 "-" / 不适用 / 非包销）。
+4) “回填 + 文本挖掘”：从 basic_info 多别名与全文中抓取包销股数/费率/金额；若缺失用“三算一”推算。
+5) 文本匹配：对“尽力基准包销 / best efforts underwriting”做**豁免**，避免误判为非包销。
+6) 数值标准化：股数/金额千分位+单位，费率两位小数百分比；支持中英文量词（万/百万/亿/million/billion）。
+
+作者: HKEX分析团队
+版本: 1.4.1
 """
 
+import json
 import logging
 import re
-import json
-from typing import Optional, Dict, List, Any
+from typing import Optional, List, Any
 
 from ..field_category_extractor import BaseFieldExtractor
 
@@ -21,55 +30,64 @@ logger = logging.getLogger(__name__)
 
 class UnderwritingExtractor(BaseFieldExtractor):
     """
-    承销信息字段提取器（Milvus 纯文本版）
+    包销信息字段提取器（Milvus 纯文本版）
     """
 
     def __init__(self):
-        target_fields = [
-            "包销商名称",
-            "承销股份数（股）",
-            "承销费率",
-            "承销费金额（港元）",
-        ]
-        super().__init__("承销信息", target_fields)
-        logger.info("承销信息字段提取器（v1.3.2, Milvus-only）初始化完成")
+        target_fields = ["包销商名称", "包销股份数（股）", "包销费率", "包销费金额（港元）", ]
+        super().__init__("包销信息", target_fields)
+        logger.info("包销信息字段提取器（v1.4.1, Milvus-only）初始化完成")
 
     # ---------------------------
     # 提示词与召回
     # ---------------------------
     def _load_system_prompt(self) -> str:
         return r"""
-你是“承销/包销安排”抽取专家。请从公告/通函中识别是否为【包销】还是【非包销/尽力配售】；
-仅在【包销】情形下填写以下字段；若为【非包销/尽力配售】则四项一律输出“ 不适用 ”。
+    你是港股公告中的「包销/配售安排」抽取专家。你的任务是：先判别该项目是否属于【包销】（含“尽力基准包销 / best efforts underwriting”），还是【非包销/仅配售】；然后仅在【包销】情形下抽取并填写四个目标字段；若判定为【非包销/仅配售】则四项一律输出“ 不适用 ”。
 
-【目标字段（4）】
-- 包销商名称：承销（包销）机构名称（如为联合包销，尽量列首名或主承销）
-- 承销股份数（股）：承销商承诺承销的股份数量（千分位+“股”）
-- 承销费率：承销/包销佣金率（两位小数百分比，如“1.50%”）
-- 承销费金额（港元）：承销商收取的承销费（千分位+“港元”）
+    【目标字段（4）与格式要求】
+    1) 包销商名称：包销机构名称（联合包销时尽量取首名或主包销）；无法可靠识别 → “文档未提及”
+    2) 包销股份数（股）：阿拉伯数字 + 千分位 + “股”，如“123,456股”；中文/英文量词须换算
+    3) 包销费率：两位小数百分比，如“1.50%”（文本为小数0.015时也需转成百分比）
+    4) 包销费金额（港元）：阿拉伯数字 + 千分位 + “港元”，如“1,234,567港元”
+    ※ 任一字段判为“ 不适用 ”时，四项统一输出“ 不适用 ”，避免混杂。
 
-【判定规则】
-- 文本出现“非包销/不设包销/not underwritten/no underwriting/按尽力基准/placing/配售代理”
-  → 归类为【非包销/尽力配售】，四字段全部“ 不适用 ”
-- 文本出现“包销/承销/underwriting/underwriter/包销协议”且无前述非包销表述 → 归类为【包销】
-- 优先以外部结构化信息（如 basic_info.包销商/underwriter）为准：为空/无/“-”/非包销 → 直接判【非包销】
+    【判定与优先级】
+    A. 归类为【包销】的正向信号（任一满足即可）：
+       - 文本出现：“包销/包銷/承销/underwriting/underwriter/包销协议”等；
+       - “尽力基准包销 / 竭尽所能包销 / best efforts underwriting”（注意：这仍属于包销）。
+    B. 归类为【非包销/仅配售】的负向信号（且无A项时）：
+       - “非包销/不设包销/not underwritten/no underwriting/按尽力基准(仅配售语境)/placing/配售代理”等；
+    C. 上下文/结构化优先级（当多处信息冲突时）：
+       - basic_info/结构化字段（例如 underwriter/包销商名称） > 正文表格/专节 > 摘要/脚注 > 其他叙述
+    D. 严禁臆测：仅基于提供的上下文文本和 basic_info 判断，不得凭常识或外部知识补充。
 
-【三算一（仅在包销且上下文不矛盾时）】
-- 承销费 = 承销股份数 × 认购价 × 承销费率
-- 若缺一，且另两项与“认购价/发行价/供股价”能解析→推算缺失项，并在值后加“（推算）”
-- 认购价仅从 Milvus 召回的文本上下文中解析（不读取 ClickHouse）
+    【抽取与回填策略】
+    1) 直接抽取：先从正文/表格/术语定义/条款中抓取包销商、包销股数、包销费率、包销费金额与认购价/发行价/供股价（价用于推算）。
+    2) 回填挖掘：若字段缺失，可参考 basic_info 的同义键值（如 underwriter/包销商；underwriting_rate/包销费率等）与全文正则挖掘结果进行回填。
+    3) 单位与量词：支持“万/百万/千万/亿/十亿”与“million/billion”统一换算；抓到的带单位数字应先换算为纯数再格式化。
+    4) 数值净化：去除货币符号/逗号/空白等杂质，统一阿拉伯数字；不能确定则标“文档未提及”。
 
-【数值与格式】
-- 股份数：千分位+“股”；金额：千分位+“港元”；费率：两位小数百分比
-- 中文量词（万/百万/亿/十亿）与英文（million/billion）要换算
-- 无法可靠识别 → “文档未提及”（但若非包销 → “不适用”）
-"""
+    【三算一（仅在判定为包销且不矛盾时）】
+    - 公式：包销费金额 = 包销股份数 × 认购价 × 包销费率
+    - 只在确有三者中的两项且可解析时，用以推算缺失项；推算值须保留原格式并在末尾加“（推算）”
+      例：0.92港元/股 × 10,000,000股 × 1.00% → 92,000港元（推算）
+    - 金额四舍五入为整数；费率保留两位小数百分比；股份数取整数。
+
+    【取值与边界规则】
+    - 包销商名称：支持多别名/嵌套/JSON字符串；若值为“- / 不适用 / 非包销 / no underwriting”等均视为无效。
+    - “尽力基准包销 / best efforts underwriting”：明确视为包销（不要误判为非包销）。
+    - 若文本出现“上限/不多于/最多”等，仍应给出可解析的数值；若存在上下限并无法唯一确定，优先“承诺包销数/保证包销数”或更明确的一项。
+    - 无法可靠识别 → “文档未提及”；但若整体判为非包销/仅配售 → 四项一律“ 不适用 ”。
+
+    【输出风格】
+    - 严格遵循上述格式，不输出多余解释或单位变体（仅“股”“港元”“%”）。
+    - 不得使用外部数据库价格字段（如 rights_price）；价格仅可来自文本内容本身。
+    """
 
     def _load_recall_query(self) -> str:
-        return (
-            "承銷 承销 包銷 包销 佣金 費率 费率 金額 金额 港元 underwriting underwriter "
-            "承銷協議 包銷協議 包銷安排 承銷安排 承銷費 包銷費 commission placing 盡力基準 非包銷 不設包銷"
-        )
+        return ("包銷 包销 佣金 費率 费率 金額 金额 港元 underwriting underwriter "
+                "包銷協議 包销協議 包銷安排 包销安排 包銷費 包销費 commission placing 盡力基準 非包銷 不設包銷")
 
     # ---------------------------
     # 字段校验与标准化
@@ -91,15 +109,15 @@ class UnderwritingExtractor(BaseFieldExtractor):
             name = self._underwriter_name_from_context(context)
             return name if name else v
 
-        if field_name == "承销股份数（股）":
+        if field_name == "包销股份数（股）":
             fmt = self._format_shares(v)
             return fmt if fmt else "文档未提及"
 
-        if field_name == "承销费率":
+        if field_name == "包销费率":
             fmt = self._format_rate(v)
             return fmt if fmt else "文档未提及"
 
-        if field_name == "承销费金额（港元）":
+        if field_name == "包销费金额（港元）":
             fmt = self._format_amount(v)
             return fmt if fmt else "文档未提及"
 
@@ -116,19 +134,15 @@ class UnderwritingExtractor(BaseFieldExtractor):
 
             # 若由上下文已判定“非包销”，四字段直接“不适用”
             if self._is_non_underwritten_by_context(context):
-                result.extracted_fields = {
-                    "包销商名称": "不适用",
-                    "承销股份数（股）": "不适用",
-                    "承销费率": "不适用",
-                    "承销费金额（港元）": "不适用",
-                }
+                result.extracted_fields = {"包销商名称": "不适用", "包销股份数（股）": "不适用", "包销费率": "不适用",
+                    "包销费金额（港元）": "不适用", }
                 result.fields_count = 4
                 return result
 
             ef = dict(result.extracted_fields or {})
 
             # 单字段标准化（第一次）
-            for k in ["包销商名称", "承销股份数（股）", "承销费率", "承销费金额（港元）"]:
+            for k in ["包销商名称", "包销股份数（股）", "包销费率", "包销费金额（港元）"]:
                 ef[k] = self._validate_specific_field(k, ef.get(k, ""), context=context)
 
             # 若任一字段为“不适用”，统一为“不适用”（避免混杂）
@@ -142,28 +156,28 @@ class UnderwritingExtractor(BaseFieldExtractor):
             ef = self._backfill_fields(ef, context)
 
             # —— 包销情形下做“三算一”推算 ——
-            shares = self._parse_int_from_shares(ef.get("承销股份数（股）"))
-            rate = self._parse_rate(ef.get("承销费率"))
-            fee = self._parse_int_from_amount(ef.get("承销费金额（港元）"))
+            shares = self._parse_int_from_shares(ef.get("包销股份数（股）"))
+            rate = self._parse_rate(ef.get("包销费率"))
+            fee = self._parse_int_from_amount(ef.get("包销费金额（港元）"))
             price = self._best_offer_price(context)  # 认购价/发行价/供股价（仅文本解析）
 
             # 1) 推算金额
             if fee is None and shares is not None and rate is not None and price is not None:
                 est = int(round(shares * price * rate))
-                ef["承销费金额（港元）"] = f"{est:,}港元（推算）"
+                ef["包销费金额（港元）"] = f"{est:,}港元（推算）"
 
             # 2) 推算费率
             if rate is None and fee is not None and shares is not None and price is not None and shares * price > 0:
                 est = fee / (shares * price)
-                ef["承销费率"] = f"{est * 100:.2f}%（推算）"
+                ef["包销费率"] = f"{est * 100:.2f}%（推算）"
 
-            # 3) 推算承销股份数
+            # 3) 推算包销股份数
             if shares is None and fee is not None and rate is not None and price is not None and rate * price > 0:
                 est = int(round(fee / (rate * price)))
-                ef["承销股份数（股）"] = f"{est:,}股（推算）"
+                ef["包销股份数（股）"] = f"{est:,}股（推算）"
 
             # 再次标准化（保证格式）
-            for k in ["承销股份数（股）", "承销费率", "承销费金额（港元）"]:
+            for k in ["包销股份数（股）", "包销费率", "包销费金额（港元）"]:
                 ef[k] = self._validate_specific_field(k, ef.get(k, ""), context=context)
 
             # 包销商名称最终回填（若仍缺且判定为包销）
@@ -177,7 +191,7 @@ class UnderwritingExtractor(BaseFieldExtractor):
             return result
 
         except Exception as e:
-            logger.error(f"[承销信息] 后处理异常: {e}")
+            logger.error(f"[包销信息] 后处理异常: {e}")
             return result
 
     # ---------------------------
@@ -208,12 +222,9 @@ class UnderwritingExtractor(BaseFieldExtractor):
         if any(s in low for s in best_efforts_signals):
             return False
 
-        keywords = [
-            "非包銷", "非包销", "不設包銷", "不设包销",
-            "not underwritten", "no underwriting",
-            "盡力基準", "尽力基准",  # 注意：纯“尽力基准”保留，但 best efforts underwriting 已豁免
-            "placing", "配售代理"
-        ]
+        keywords = ["非包銷", "非包销", "不設包銷", "不设包销", "not underwritten", "no underwriting", "盡力基準",
+            "尽力基准",  # 注意：纯“尽力基准”保留，但 best efforts underwriting 已豁免
+            "placing", "配售代理"]
         return any(k in low for k in keywords)
 
     # ---------------------------
@@ -256,8 +267,8 @@ class UnderwritingExtractor(BaseFieldExtractor):
 
         def _value_ok(s: str) -> bool:
             low = s.lower().strip()
-            invalid = {"", "-", "na", "n/a", "nil", "null", "none", "不適用", "不适用", "無", "无",
-                       "not underwritten", "no underwriting", "非包銷", "非包销", "不設包銷", "不设包销"}
+            invalid = {"", "-", "na", "n/a", "nil", "null", "none", "不適用", "不适用", "無", "无", "not underwritten",
+                       "no underwriting", "非包銷", "非包销", "不設包銷", "不设包销"}
             return low not in invalid
 
         # 候选容器：context 顶层 + basic_info
@@ -283,7 +294,7 @@ class UnderwritingExtractor(BaseFieldExtractor):
         # 搜索函数：支持第一层、字典嵌套、列表内字典
         def _search_in_obj(obj: Any, norm_aliases: List[str]) -> str:
             if isinstance(obj, dict):
-                norm_map = { _normalize_key(k): k for k in obj.keys() }
+                norm_map = {_normalize_key(k): k for k in obj.keys()}
                 for a in norm_aliases:
                     if a in norm_map:
                         raw = obj[norm_map[a]]
@@ -332,11 +343,8 @@ class UnderwritingExtractor(BaseFieldExtractor):
         - 包含常见别名/繁简/英文
         - 自动清洗 & 过滤无效值（含 "-"）
         """
-        aliases = [
-            "包销商", "包銷商", "包销商名称", "包銷商名稱",
-            "承销商", "承銷商", "承销商名称", "承銷商名稱",
-            "underwriter", "underwriters", "underwritingagent", "leadunderwriter",
-        ]
+        aliases = ["包销商", "包銷商", "包销商名称", "包銷商名稱", "包销商/承销商", "聯合包銷商", "联合包销商",
+            "underwriter", "underwriters", "underwritingagent", "leadunderwriter", ]
         return self._ctx_pick(context or {}, aliases)
 
     # ---------------------------
@@ -368,7 +376,7 @@ class UnderwritingExtractor(BaseFieldExtractor):
 
     def _mine_from_text(self, context: dict) -> dict:
         """
-        从 context 里可能的全文串，挖掘：承销股数 / 承销费率 / 承销费金额
+        从 context 里可能的全文串，挖掘：包销股数 / 包销费率 / 包销费金额
         返回 dict: {"shares": "...股", "rate": "...%", "fee": "...港元"}（若抓到）
         """
         text_candidates = []
@@ -403,31 +411,26 @@ class UnderwritingExtractor(BaseFieldExtractor):
             return f"{int(round(n)):,}港元" if n is not None and n >= 0 else None
 
         # 常见措辞/正则（尽量宽松）
-        pat_rate = re.compile(
-            r"(?:包[銷销]佣金|承[銷销]費率|承[銷销]佣金(?:率)?|underwriting\s+commission(?:\s+rate)?)"
-            r".{0,20}?([0-9]+(?:\.[0-9]+)?)\s*%?", re.IGNORECASE)
-        pat_rate2 = re.compile(
-            r"(?:按|為|为)?\s*(?:認購價|认购价|供股價|供股价|總額|总额|amount|consideration|gross|net).{0,10}?"
-            r"([0-9]+(?:\.[0-9]+)?)\s*%(?:\s*計算|計算|收取|支付|charge|pay)?", re.IGNORECASE)
+        pat_rate = re.compile(r"(?:包[銷销]佣金|包[銷销]費率|包[銷销]佣金(?:率)?|underwriting\s+commission(?:\s+rate)?)"
+                              r".{0,20}?([0-9]+(?:\.[0-9]+)?)\s*%?", re.IGNORECASE)
+        pat_rate2 = re.compile(r"(?:按|為|为)?\s*(?:認購價|认购价|供股價|供股价|發行價|发行价|總額|总额|amount|consideration|gross|net).{0,10}?"
+                               r"([0-9]+(?:\.[0-9]+)?)\s*%(?:\s*計算|計算|收取|支付|charge|pay)?", re.IGNORECASE)
 
-        pat_shares = re.compile(
-            r"(?:承[銷销](?:股|股份)數|保證包[銷销](?:股|股份)數|underwritten\s+shares)"
-            r".{0,10}?([0-9][0-9,\.]*\s*(?:萬|万|百萬|百万|千萬|千万|億|亿|十億|十亿|million|billion)?)(?:\s*股)?",
+        pat_shares = re.compile(r"(?:包[銷销](?:股|股份)數|保證包[銷销](?:股|股份)數|underwritten\s+shares)"
+                                r".{0,10}?([0-9][0-9,\.]*\s*(?:萬|万|百萬|百万|千萬|千万|億|亿|十億|十亿|million|billion)?)(?:\s*股)?",
             re.IGNORECASE)
-        pat_shares2 = re.compile(
-            r"(?:最[多高]|上限|不多於|不超过)[^\n，,。；;]{0,10}"
-            r"([0-9][0-9,\.]*\s*(?:萬|万|百萬|百万|千萬|千万|億|亿|十億|十亿|million|billion)?)\s*股",
+        pat_shares2 = re.compile(r"(?:最[多高]|上限|不多於|不超过)[^\n，,。；;]{0,10}"
+                                 r"([0-9][0-9,\.]*\s*(?:萬|万|百萬|百万|千萬|千万|億|亿|十億|十亿|million|billion)?)\s*股",
             re.IGNORECASE)
 
-        pat_fee = re.compile(
-            r"(?:承[銷销]費|包[銷销]費|承[銷销]佣金|underwriting\s+commission)"
-            r".{0,10}?([0-9][0-9,\.]*\s*(?:萬|万|百萬|百万|千萬|千万|億|亿|十億|十亿|million|billion)?)\s*(?:港元|HK\$|HKD)",
+        pat_fee = re.compile(r"(?:包[銷销]費|包[銷销]佣金|underwriting\s+commission)"
+                             r".{0,10}?([0-9][0-9,\.]*\s*(?:萬|万|百萬|百万|千萬|千万|億|亿|十億|十亿|million|billion)?)\s*(?:港元|HK\$|HKD)",
             re.IGNORECASE)
 
         for txt in text_candidates:
             if not isinstance(txt, str):
                 continue
-            if "包" not in txt and "承" not in txt and "underwrit" not in txt.lower():
+            if "包" not in txt and "underwrit" not in txt.lower():
                 continue
 
             if "rate" not in mined:
@@ -460,59 +463,46 @@ class UnderwritingExtractor(BaseFieldExtractor):
         ef = dict(ef or {})
 
         # 1) basic_info 映射别名直取
-        if ef.get("承销费率") in (None, "", "文档未提及"):
-            rate_raw = self._pick_basic_numeric(context, [
-                "承销费率","承銷費率","包销佣金率","包銷佣金率",
-                "underwriting_commission_rate","underwriting_rate","commission_rate"
-            ])
+        if ef.get("包销费率") in (None, "", "文档未提及"):
+            rate_raw = self._pick_basic_numeric(context, ["包销费率", "包銷費率", "包销佣金率", "包銷佣金率",
+                "underwriting_commission_rate", "underwriting_rate", "commission_rate"])
             if rate_raw:
                 fmt = self._format_rate(rate_raw)
                 if fmt:
-                    ef["承销费率"] = fmt
+                    ef["包销费率"] = fmt
 
-        if ef.get("承销股份数（股）") in (None, "", "文档未提及"):
-            shares_raw = self._pick_basic_numeric(context, [
-                "承销股份数","承銷股份數","承销股数","承銷股數",
-                "underwritten_shares","guaranteed_underwriting_shares"
-            ])
+        if ef.get("包销股份数（股）") in (None, "", "文档未提及"):
+            shares_raw = self._pick_basic_numeric(context, ["包销股份数", "包銷股份數", "包销股数", "包銷股數",
+                "underwritten_shares", "guaranteed_underwriting_shares"])
             if shares_raw:
                 fmt = self._format_shares(shares_raw)
                 if fmt:
-                    ef["承销股份数（股）"] = fmt
+                    ef["包销股份数（股）"] = fmt
 
-        if ef.get("承销费金额（港元）") in (None, "", "文档未提及"):
-            fee_raw = self._pick_basic_numeric(context, [
-                "承销费","承銷費","包销费","包銷費",
-                "承销佣金","承銷佣金",
-                "underwriting_commission_amount","underwriting_fee"
-            ])
+        if ef.get("包销费金额（港元）") in (None, "", "文档未提及"):
+            fee_raw = self._pick_basic_numeric(context, ["包销费", "包銷費", "包销佣金", "包銷佣金",
+                "underwriting_commission_amount", "underwriting_fee"])
             if fee_raw:
                 fmt = self._format_amount(fee_raw)
                 if fmt:
-                    ef["承销费金额（港元）"] = fmt
+                    ef["包销费金额（港元）"] = fmt
 
         # 2) 文本挖掘
         mined = self._mine_from_text(context)
-        if ef.get("承销费率") in (None, "", "文档未提及") and mined.get("rate"):
-            ef["承销费率"] = mined["rate"]
-        if ef.get("承销股份数（股）") in (None, "", "文档未提及") and mined.get("shares"):
-            ef["承销股份数（股）"] = mined["shares"]
-        if ef.get("承销费金额（港元）") in (None, "", "文档未提及") and mined.get("fee"):
-            ef["承销费金额（港元）"] = mined["fee"]
+        if ef.get("包销费率") in (None, "", "文档未提及") and mined.get("rate"):
+            ef["包销费率"] = mined["rate"]
+        if ef.get("包销股份数（股）") in (None, "", "文档未提及") and mined.get("shares"):
+            ef["包销股份数（股）"] = mined["shares"]
+        if ef.get("包销费金额（港元）") in (None, "", "文档未提及") and mined.get("fee"):
+            ef["包销费金额（港元）"] = mined["fee"]
 
         return ef
 
     # ---------------------------
     # 解析/格式化：股数、费率、金额、认购价
     # ---------------------------
-    _UNIT_MAP = {
-        "万": 1e4, "萬": 1e4,
-        "百万": 1e6, "百萬": 1e6,
-        "千万": 1e7, "千萬": 1e7,
-        "亿": 1e8, "億": 1e8,
-        "十亿": 1e9, "十億": 1e9,
-        "million": 1e6, "billion": 1e9,
-    }
+    _UNIT_MAP = {"万": 1e4, "萬": 1e4, "百万": 1e6, "百萬": 1e6, "千万": 1e7, "千萬": 1e7, "亿": 1e8, "億": 1e8,
+        "十亿": 1e9, "十億": 1e9, "million": 1e6, "billion": 1e9, }
 
     def _format_shares(self, text: str) -> Optional[str]:
         n = self._to_number(text)
@@ -578,12 +568,12 @@ class UnderwritingExtractor(BaseFieldExtractor):
 
     def _best_offer_price(self, context: dict) -> Optional[float]:
         """
-        仅基于 Milvus 召回的文本上下文解析“认购价/发行价/供股价”，不读取任何 ClickHouse/结构化价格字段。
+        仅基于 Milvus 召回的文本上下文解析“认购价/发行价/供股价”，不读取任何结构化价格字段。
         支持的文本容器：
           - 顶层：raw_text / doc_text / pdf_text / ocr_text / llm_context / full_text
-          - basic_info 中的全文字段：raw_text / 全文 / 原文 / 公告正文（如果 pipeline 会把正文塞这里）
+          - basic_info 中的全文字段：raw_text / 全文 / 原文 / 公告正文（若 pipeline 会放入）
           - Milvus 命中集合（常见形态）：
-              - context["milvus_hits"] 或 context["hits"] 为 list[dict]，取每项的 "text" / "chunk" / "content"
+              - context["milvus_hits"] 或 context["hits"] 为 list[dict]，取每项的 "text" / "chunk" / "content" / "snippet"
               - context["milvus_snippets"] 为 list[str]
         抽取规则（示例匹配）：
           - “認購價/认购价/供股價/供股价/發行價/发行价/每股...港元/HK$.../HKD ...”
@@ -631,8 +621,7 @@ class UnderwritingExtractor(BaseFieldExtractor):
             price_patterns = [
                 r"(?:認購價|认购价|供股價|供股价|發行價|发行价)\D{0,8}?([0-9]+(?:\.[0-9]+)?)\s*(?:港元|hk\$?|hkd)?",
                 r"(?:每股)\D{0,8}?([0-9]+(?:\.[0-9]+)?)\s*(?:港元|hk\$?|hkd)",
-                r"(?:hk\$?|hkd)\s*([0-9]+(?:\.[0-9]+)?)",
-            ]
+                r"(?:hk\$?|hkd)\s*([0-9]+(?:\.[0-9]+)?)", ]
             price_res = None
 
             for txt in texts:

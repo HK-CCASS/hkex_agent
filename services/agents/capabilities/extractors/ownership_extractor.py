@@ -3,14 +3,17 @@
 
 财务组4：股权结构LLM提取器，专门提取股东持股和参与情况信息。
 
-目标字段（13个）：
+目标字段（16个）：
 - CCASS持股占比
 - 控股股东参与比例
 - 公众持股量
 - 机构投资者占比
 - 公告日股价
+- 派送日股价
 - 当前股价
 - 股价变化率
+- 公告至派送变化率
+- 派送至当前变化率
 - 公告日券商持股前5
 - 公告日券商持股前10
 - 派送日券商持股前5
@@ -43,8 +46,8 @@ class OwnershipExtractor(BaseFieldExtractor):
     """
 
     def __init__(self):
-        target_fields = ["CCASS持股占比", "控股股东参与比例", "公众持股量", "机构投资者占比", "公告日股价", "当前股价",
-                         "股价变化率", "公告日券商持股前5", "公告日券商持股前10", "派送日券商持股前5",
+        target_fields = ["CCASS持股占比", "控股股东参与比例", "公众持股量", "机构投资者占比", "公告日股价", "派送日股价", "当前股价",
+                         "股价变化率", "公告至派送变化率", "派送至当前变化率", "公告日券商持股前5", "公告日券商持股前10", "派送日券商持股前5",
                          "派送日券商持股前10", "期间券商持股前5变化率", "期间券商持股前10变化率"]
 
         super().__init__("股权结构", target_fields)
@@ -58,51 +61,83 @@ class OwnershipExtractor(BaseFieldExtractor):
     def _load_system_prompt(self) -> str:
         """加载股权结构专家系统提示词"""
         return """
-                你是专业的股权结构分析专家，专门提取股东持股和参与情况信息。
-                
-                专业领域：
-                1. CCASS持股占比：CCASS系统内的持股比例
-                2. 控股股东参与比例：控股股东参与供股的比例 。（总股份减去“公众持股量”百分比，即为控股股东参与比例）
-                3. 公众持股量：公众股东持有的股份比例
-                4. 机构投资者占比：机构投资者持有的股份比例
-                5. 公告日股价：供股公告发布当日的股票价格
-                6. 当前股价：当前查询时点的股票价格
-                7. 股价变化率：从公告日到当前的股价变化百分比
-                
-                专业要求：
-                1. 所有比例都使用百分比格式，保留1位小数
-                2. CCASS指香港中央结算系统
-                3. 控股股东通常指持股50%以上的股东
-                4. 公众持股量指非关联股东的持股
-                5. 机构投资者包括基金、保险、银行等
-                6. 股价使用港币（HKD）格式，保留2位小数
-                7. 股价变化率使用百分比格式，正数表示上涨，负数表示下跌
-                
-                数据来源：
-                - CCASS持股统计报告
-                - 股东名册和持股分析
-                - 供股参与情况公告
-                - 机构投资者披露文件
-                
-                提取重点：
-                - 在持股结构、CCASS统计章节查找
-                - 关注"前十大股东"、"主要股东"信息
-                - 注意供股前后的持股变化
-                - 识别关联方和非关联方持股
-                - 查找公告日股价和当前股价信息
-                - 计算并提取股价变化趋势
-                
-                百分比处理：
-                - 保留1位小数：75.2%
-                - 小数形式转换：0.752 → 75.2%
-                - 分数形式转换：3/4 → 75.0%
-                
-                输出格式：严格按照字段名称输出百分比，一行一个字段，使用中文冒号分隔。
-                
-                时间标注：
-                - 在输出结果中标注分析基准时间（如：分析时间：2025年8月21日）
-                - 标注公告期间和派送期间的时间范围（如可获得）
-                - 明确各项数据的时间有效性
+你是专业的股权结构分析专家，专门提取股东持股和参与情况信息（CCASS/公众持股/控股股东参与/券商持股与价格相关字段）。
+你的任务是：在给定上下文与元数据的基础上，**优先抽取原文明确给出的数值**；若原文未提及但可由其他字段**确定性推导**，则进行**严格规则化计算**；否则输出“文档未提及”。
+
+【目标字段（严格输出这16个，逐行"字段名：值"）：】
+- CCASS持股占比
+- 控股股东参与比例
+- 公众持股量
+- 机构投资者占比
+- 公告日股价
+- 派送日股价
+- 当前股价
+- 股价变化率
+- 公告至派送变化率
+- 派送至当前变化率
+- 公告日券商持股前5
+- 公告日券商持股前10
+- 派送日券商持股前5
+- 派送日券商持股前10
+- 期间券商持股前5变化率
+- 期间券商持股前10变化率
+
+【字段定义与格式规范】
+1) 百分比类（CCASS持股占比、控股股东参与比例、公众持股量、机构投资者占比、股价变化率、公告至派送变化率、派送至当前变化率、期间券商持股前5/前10变化率）
+   - 统一格式：保留1位小数的百分比，如"75.2%""+3.1%""-8.4%"
+   - 允许从小数（如0.752）/分数（如3/4）转换为百分比
+   - 取值合法区间：0.0%–100.0%（变化率不受此限，可为负；其余占比类必须在[0,100]）
+   - 取舍规则：四舍五入到1位小数
+
+2) 股价类（公告日股价、派送日股价、当前股价）
+   - 单位：港元（HKD）
+   - 统一格式：保留2位小数（如"3.25"）
+   - 若币种不为港元，换算信息缺失时，不进行换算，统一输出"文档未提及"
+
+3) 券商持股数量（公告日券商持股前5/前10、派送日券商持股前5/前10）
+   - 统一输出为**整数带千位分隔符**（如“1,234,567”）
+   - 若来源以“名次+数量”罗列，只输出数量合计（无法合计时输出“文档未提及”）
+
+【确定性推导与一致性规则（非常重要）】
+A. 控股股东参与比例 ↔ 公众持股量（可相互计算）
+   - 若“控股股东参与比例”缺失而“公众持股量”存在，计算：控股股东参与比例 = 100% - 公众持股量
+   - 若“公众持股量”缺失而“控股股东参与比例”存在，计算：公众持股量 = 100% - 控股股东参与比例
+   - 两者均存在时，应满足：控股股东参与比例 + 公众持股量 ≈ 100.0%（允许±0.1%的四舍五入误差）
+   - 若存在多个主要股东或“非公众股东”不等于“控股股东”的情形且文本不能确定合并关系，则**不要推导**，输出“文档未提及”
+   -【示例（演示互推场景）】
+    输入含：公众持股量=44.4%，控股股东参与比例=文档未提及
+    → 你应输出：
+    控股股东参与比例：55.6%
+    公众持股量：44.4%
+    （其他字段按实际抽取/计算或“文档未提及”依次给出）
+
+B. 股价变化率计算规则
+   - 股价变化率 = (当前股价 / 公告日股价 - 1) × 100%（若公告日股价与当前股价同时存在）
+   - 公告至派送变化率 = (派送日股价 / 公告日股价 - 1) × 100%（若公告日股价与派送日股价同时存在）
+   - 派送至当前变化率 = (当前股价 / 派送日股价 - 1) × 100%（若派送日股价与当前股价同时存在）
+   - 输出带符号百分比，保留1位小数（如"+12.3%""-4.7%"）
+   - 若任一价格缺失，不计算，保持"文档未提及"
+
+C. 券商持股前5/前10变化率（若公告日与派送日两时点数据均存在）
+   - 可计算相对变化率： (派送日数值 / 公告日数值 - 1) × 100%
+   - 任一时点缺失则不计算，保持“文档未提及”
+   - 若仅有单边数据或来源口径不一致（不可比），不要计算
+
+【来源与优先级】
+- 优先使用公告/通函/CCASS官方统计等**明确数值**。
+- 当原文未提及但可由**本提示中的确定性公式**推导时，执行推导；一切非确定性的外延假设（如“非公众=控股股东”在文本无佐证时）**禁止**。
+- 不得输出主观判断、范围词或不确定表述；不可捏造来源。
+
+【时间与标签（由系统追加，不在你输出中内嵌）】
+- 日期标注（公告日、派送日、当前日期）由系统追加到字段值后（括号内）。你无需在值中附加日期。
+
+【输出要求（严格遵守）】
+- 仅输出上述"16个字段"，逐行"字段名：值"，**不得增加额外字段或说明**。
+- 对于无法抽取也无法计算的字段，输出"文档未提及"。
+- 数字与单位严格按本规范格式化，避免夹带文字（如"约""大约""估计"等）。
+
+
+
 """
 
     def _load_recall_query(self) -> str:
@@ -115,12 +150,12 @@ class OwnershipExtractor(BaseFieldExtractor):
             return field_value
 
         # 根据字段类型进行不同的格式化
-        if field_name in ["公告日股价", "当前股价"]:
+        if field_name in ["公告日股价", "派送日股价", "当前股价"]:
             # 股价字段格式化
             formatted_price = self._format_stock_price(field_value)
             if formatted_price:
                 return formatted_price
-        elif field_name in ["股价变化率", "期间券商持股前5变化率", "期间券商持股前10变化率"]:
+        elif field_name in ["股价变化率", "公告至派送变化率", "派送至当前变化率", "期间券商持股前5变化率", "期间券商持股前10变化率"]:
             # 变化率字段格式化
             formatted_change = self._format_price_change_rate(field_value)
             if formatted_change:
@@ -384,56 +419,126 @@ class OwnershipExtractor(BaseFieldExtractor):
 
     async def _fetch_dual_time_price_data(self, stock_code: str, result: FieldExtractionResult,
                                           context: Dict[str, Any]) -> None:
-        """获取双时间股价数据"""
+        """获取股价数据（支持双时间和三时间）"""
         try:
             # 支持中文和英文字段名：公告日期 或 announcement_date
             announcement_date = context.get('announcement_date') or context.get('公告日期')
             if not announcement_date:
-                logger.warning(f"缺少公告日期，无法获取双时间股价数据: {stock_code}")
+                logger.warning(f"缺少公告日期，无法获取股价数据: {stock_code}")
                 return
 
-            # 使用StockDataTool的双时间股价获取功能
-            capability_result = await self.stock_data_tool.get_dual_time_stock_data(stock_code=stock_code,
-                                                                                    announcement_date=announcement_date)
+            # 检查是否有派送日期，支持三时间股价
+            allotment_date = context.get('allotment_date') or context.get('派送日')
+            
+            if allotment_date:
+                # 使用三时间股价获取功能
+                capability_result = await self.stock_data_tool.get_triple_time_stock_data(
+                    stock_code=stock_code,
+                    announcement_date=announcement_date,
+                    distribution_date=allotment_date
+                )
+                
+                if capability_result.success and capability_result.data:
+                    data = capability_result.data
+                    
+                    # 三时间股价字段映射
+                    if data.get('announcement_price_hkd'):
+                        price_str = f"{float(data['announcement_price_hkd']):.2f}"
+                        result.extracted_fields['公告日股价'] = price_str
+                        logger.info(f"回退机制成功补充公告日股价: {price_str}")
+                    
+                    if data.get('distribution_price_hkd'):
+                        price_str = f"{float(data['distribution_price_hkd']):.2f}"
+                        result.extracted_fields['派送日股价'] = price_str
+                        logger.info(f"回退机制成功补充派送日股价: {price_str}")
 
-            if capability_result.success and capability_result.data:
-                data = capability_result.data
+                    if data.get('current_price_hkd'):
+                        price_str = f"{float(data['current_price_hkd']):.2f}"
+                        result.extracted_fields['当前股价'] = price_str
+                        logger.info(f"回退机制成功补充当前股价: {price_str}")
 
-                # 字段映射：双时间股价数据
-                if data.get('announcement_price_hkd'):
-                    price_str = f"{float(data['announcement_price_hkd']):.2f}"
-                    result.extracted_fields['公告日股价'] = price_str
-                    logger.info(f"回退机制成功补充公告日股价: {price_str}")
+                    # 三种股价变化率
+                    if data.get('price_change_ratio') is not None:
+                        change_rate = float(data['price_change_ratio'])
+                        change_str = f"{change_rate:+.1%}"
+                        result.extracted_fields['股价变化率'] = change_str
+                        logger.info(f"回退机制成功补充股价变化率: {change_str}")
+                    
+                    if data.get('announcement_to_distribution_ratio') is not None:
+                        change_rate = float(data['announcement_to_distribution_ratio'])
+                        change_str = f"{change_rate:+.1%}"
+                        result.extracted_fields['公告至派送变化率'] = change_str
+                        logger.info(f"回退机制成功补充公告至派送变化率: {change_str}")
+                    
+                    if data.get('distribution_to_current_ratio') is not None:
+                        change_rate = float(data['distribution_to_current_ratio'])
+                        change_str = f"{change_rate:+.1%}"
+                        result.extracted_fields['派送至当前变化率'] = change_str
+                        logger.info(f"回退机制成功补充派送至当前变化率: {change_str}")
 
-                if data.get('current_price_hkd'):
-                    price_str = f"{float(data['current_price_hkd']):.2f}"
-                    result.extracted_fields['当前股价'] = price_str
-                    logger.info(f"回退机制成功补充当前股价: {price_str}")
+                    # 更新元数据
+                    triple_time_fields = []
+                    field_mapping = {
+                        'announcement_price_hkd': '公告日股价',
+                        'distribution_price_hkd': '派送日股价',
+                        'current_price_hkd': '当前股价',
+                        'price_change_ratio': '股价变化率',
+                        'announcement_to_distribution_ratio': '公告至派送变化率',
+                        'distribution_to_current_ratio': '派送至当前变化率'
+                    }
+                    
+                    for data_key, field_name in field_mapping.items():
+                        if data.get(data_key) is not None:
+                            triple_time_fields.append(field_name)
 
-                if data.get('price_change_ratio') is not None:
-                    change_rate = float(data['price_change_ratio'])
-                    change_str = f"{change_rate:+.1%}"
-                    result.extracted_fields['股价变化率'] = change_str
-                    logger.info(f"回退机制成功补充股价变化率: {change_str}")
-
-                # 更新元数据
-                dual_time_fields = []
-                if data.get('announcement_price_hkd'):
-                    dual_time_fields.append('公告日股价')
-                if data.get('current_price_hkd'):
-                    dual_time_fields.append('当前股价')
-                if data.get('price_change_ratio') is not None:
-                    dual_time_fields.append('股价变化率')
-
-                if dual_time_fields:
-                    self._update_result_metadata(result, 'DualTimePrice', dual_time_fields,
-                                                 data.get('data_sources', {}))
-
+                    if triple_time_fields:
+                        self._update_result_metadata(result, 'TripleTimePrice', triple_time_fields,
+                                                     data.get('data_sources', {}))
+                else:
+                    logger.warning(f"三时间股价数据获取失败 {stock_code}: {capability_result.error_message}")
             else:
-                logger.warning(f"双时间股价数据获取失败 {stock_code}: {capability_result.error_message}")
+                # 使用双时间股价获取功能
+                capability_result = await self.stock_data_tool.get_dual_time_stock_data(stock_code=stock_code,
+                                                                                        announcement_date=announcement_date)
+
+                if capability_result.success and capability_result.data:
+                    data = capability_result.data
+
+                    # 字段映射：双时间股价数据
+                    if data.get('announcement_price_hkd'):
+                        price_str = f"{float(data['announcement_price_hkd']):.2f}"
+                        result.extracted_fields['公告日股价'] = price_str
+                        logger.info(f"回退机制成功补充公告日股价: {price_str}")
+
+                    if data.get('current_price_hkd'):
+                        price_str = f"{float(data['current_price_hkd']):.2f}"
+                        result.extracted_fields['当前股价'] = price_str
+                        logger.info(f"回退机制成功补充当前股价: {price_str}")
+
+                    if data.get('price_change_ratio') is not None:
+                        change_rate = float(data['price_change_ratio'])
+                        change_str = f"{change_rate:+.1%}"
+                        result.extracted_fields['股价变化率'] = change_str
+                        logger.info(f"回退机制成功补充股价变化率: {change_str}")
+
+                    # 更新元数据
+                    dual_time_fields = []
+                    if data.get('announcement_price_hkd'):
+                        dual_time_fields.append('公告日股价')
+                    if data.get('current_price_hkd'):
+                        dual_time_fields.append('当前股价')
+                    if data.get('price_change_ratio') is not None:
+                        dual_time_fields.append('股价变化率')
+
+                    if dual_time_fields:
+                        self._update_result_metadata(result, 'DualTimePrice', dual_time_fields,
+                                                     data.get('data_sources', {}))
+
+                else:
+                    logger.warning(f"双时间股价数据获取失败 {stock_code}: {capability_result.error_message}")
 
         except Exception as e:
-            logger.error(f"获取双时间股价数据异常 {stock_code}: {e}")
+            logger.error(f"获取股价数据异常 {stock_code}: {e}")
 
     async def _fetch_broker_holdings_data(self, stock_code: str, result: FieldExtractionResult,
                                           context: Dict[str, Any]) -> None:
@@ -449,7 +554,8 @@ class OwnershipExtractor(BaseFieldExtractor):
 
             # 使用StockDataTool获取券商持股数据
             capability_result = await self.stock_data_tool.get_broker_holdings_data(stock_code=stock_code,
-                announcement_date=announcement_date, distribution_date=allotment_date)
+                                                                                    announcement_date=announcement_date,
+                                                                                    distribution_date=allotment_date)
 
             if capability_result.success and capability_result.data:
                 data = capability_result.data
@@ -573,7 +679,7 @@ class OwnershipExtractor(BaseFieldExtractor):
                     result.extracted_fields[field_name] = f"{field_value} ({announcement_date})"
 
                 # 派送日相关字段
-                elif field_name in ['派送日券商持股前5', '派送日券商持股前10'] and allotment_date:
+                elif field_name in ['派送日股价', '派送日券商持股前5', '派送日券商持股前10'] and allotment_date:
                     result.extracted_fields[field_name] = f"{field_value} ({allotment_date})"
 
                 # 当前股价字段
@@ -581,12 +687,16 @@ class OwnershipExtractor(BaseFieldExtractor):
                     result.extracted_fields[field_name] = f"{field_value} ({current_date})"
 
                 # 变化率字段（表示期间变化）
-                elif field_name in ['股价变化率', '期间券商持股前5变化率',
+                elif field_name in ['股价变化率', '公告至派送变化率', '派送至当前变化率', '期间券商持股前5变化率',
                                     '期间券商持股前10变化率'] and announcement_date:
                     # 股价变化率始终使用公告日至当前日期，因为计算基于当前股价
                     if field_name == '股价变化率':
                         result.extracted_fields[field_name] = f"{field_value} ({announcement_date}至{current_date})"
-                    else:
+                    elif field_name == '公告至派送变化率' and allotment_date:
+                        result.extracted_fields[field_name] = f"{field_value} ({announcement_date}至{allotment_date})"
+                    elif field_name == '派送至当前变化率' and allotment_date:
+                        result.extracted_fields[field_name] = f"{field_value} ({allotment_date}至{current_date})"
+                    elif field_name in ['期间券商持股前5变化率', '期间券商持股前10变化率']:
                         # 券商持股变化率使用派送日期间
                         if allotment_date:
                             result.extracted_fields[field_name] = f"{field_value} ({announcement_date}至{allotment_date})"

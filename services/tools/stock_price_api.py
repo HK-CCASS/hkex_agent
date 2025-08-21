@@ -314,6 +314,105 @@ class StockPriceAPI:
             result['errors'].append(f"执行异常: {str(e)}")
             return result
 
+    async def get_triple_time_stock_data(self, stock_code: str, announcement_date: str, 
+                                        distribution_date: str, prefer_source: str = 'yahoo') -> Dict[str, Any]:
+        """获取三时间基准股价数据（公告日 + 派送日 + 当前）
+        
+        Args:
+            stock_code: 股票代码
+            announcement_date: 公告日期 (YYYY-MM-DD格式)
+            distribution_date: 派送日期 (YYYY-MM-DD格式)
+            prefer_source: 优先数据源
+            
+        Returns:
+            包含公告日、派送日和当前股价的字典
+        """
+        result = {
+            'stock_code': stock_code, 
+            'announcement_date': announcement_date,
+            'distribution_date': distribution_date,
+            'announcement_price_hkd': None,
+            'distribution_price_hkd': None,
+            'current_price_hkd': None,
+            'announcement_market_cap_hkd': None,
+            'distribution_market_cap_hkd': None,
+            'current_market_cap_hkd': None,
+            'price_change_ratio': None,  # 公告日至当前
+            'announcement_to_distribution_ratio': None,  # 公告日至派送日
+            'distribution_to_current_ratio': None,  # 派送日至当前
+            'data_sources': {}, 
+            'success': False, 
+            'errors': []
+        }
+
+        try:
+            # 并发获取三个时间点股价
+            tasks = [
+                self.get_stock_price_data(stock_code, prefer_source, announcement_date),
+                self.get_stock_price_data(stock_code, prefer_source, distribution_date),
+                self.get_stock_price_data(stock_code, prefer_source, None)
+            ]
+
+            announcement_data, distribution_data, current_data = await asyncio.gather(*tasks, return_exceptions=True)
+
+            # 处理公告日数据
+            if not isinstance(announcement_data, Exception) and announcement_data.get('success'):
+                result['announcement_price_hkd'] = announcement_data.get('target_price_hkd')
+                result['announcement_market_cap_hkd'] = announcement_data.get('market_cap_hkd')
+                result['data_sources']['announcement'] = announcement_data.get('data_source')
+            else:
+                error_msg = str(announcement_data) if isinstance(announcement_data, Exception) else announcement_data.get('error', '公告日股价获取失败')
+                result['errors'].append(f"公告日股价获取失败: {error_msg}")
+
+            # 处理派送日数据
+            if not isinstance(distribution_data, Exception) and distribution_data.get('success'):
+                result['distribution_price_hkd'] = distribution_data.get('target_price_hkd')
+                result['distribution_market_cap_hkd'] = distribution_data.get('market_cap_hkd')
+                result['data_sources']['distribution'] = distribution_data.get('data_source')
+            else:
+                error_msg = str(distribution_data) if isinstance(distribution_data, Exception) else distribution_data.get('error', '派送日股价获取失败')
+                result['errors'].append(f"派送日股价获取失败: {error_msg}")
+
+            # 处理当前数据
+            if not isinstance(current_data, Exception) and current_data.get('success'):
+                result['current_price_hkd'] = current_data.get('current_price_hkd')
+                result['current_market_cap_hkd'] = current_data.get('market_cap_hkd')
+                result['data_sources']['current'] = current_data.get('data_source')
+            else:
+                error_msg = str(current_data) if isinstance(current_data, Exception) else current_data.get('error', '当前股价获取失败')
+                result['errors'].append(f"当前股价获取失败: {error_msg}")
+
+            # 计算价格变化比例
+            announcement_price = float(result['announcement_price_hkd']) if result['announcement_price_hkd'] else None
+            distribution_price = float(result['distribution_price_hkd']) if result['distribution_price_hkd'] else None
+            current_price = float(result['current_price_hkd']) if result['current_price_hkd'] else None
+
+            # 公告日至当前的价格变化率（保持兼容性）
+            if announcement_price and current_price:
+                result['price_change_ratio'] = (current_price - announcement_price) / announcement_price
+
+            # 公告日至派送日的价格变化率
+            if announcement_price and distribution_price:
+                result['announcement_to_distribution_ratio'] = (distribution_price - announcement_price) / announcement_price
+
+            # 派送日至当前的价格变化率
+            if distribution_price and current_price:
+                result['distribution_to_current_ratio'] = (current_price - distribution_price) / distribution_price
+
+            # 判断整体成功状态
+            result['success'] = (
+                result['announcement_price_hkd'] is not None or 
+                result['distribution_price_hkd'] is not None or 
+                result['current_price_hkd'] is not None
+            )
+
+            return result
+
+        except Exception as e:
+            logger.error(f"三时间股价获取失败 {stock_code}: {e}")
+            result['errors'].append(f"执行异常: {str(e)}")
+            return result
+
     async def batch_get_stock_data(self, stock_codes: List[str], prefer_source: str = 'yahoo',
                                    target_date: Optional[str] = None) -> Dict[str, Dict[str, Any]]:
         """批量获取多只股票数据
