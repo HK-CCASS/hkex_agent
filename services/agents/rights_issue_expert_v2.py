@@ -22,7 +22,7 @@ from datetime import datetime, date
 from pathlib import Path
 from typing import Dict, Any, Optional
 
-from services.agents.base_agent import BaseExpertAgent, AgentRole
+from services.agents.base_agent import BaseExpertAgent, AgentRole, AgentCapability
 from services.agents.capabilities.field_category_extractor import FieldCategoryExtractor
 from services.llm.siliconflow_chat import SiliconFlowChatClient, ChatMessage
 
@@ -150,11 +150,36 @@ class RightsIssueExpertV2(BaseExpertAgent):
     def capabilities(self) -> list:
         """返回agent能力列表"""
         return [
-            "supply_rights_analysis",       # 供股分析
-            "financial_impact_assessment",  # 财务影响评估
-            "investment_recommendation",    # 投资建议
-            "risk_evaluation",              # 风险评估
-            "market_impact_analysis"        # 市场影响分析
+            AgentCapability(
+                name="supply_rights_analysis",
+                description="供股分析：分析企业供股行动的结构、条件和影响",
+                input_types=["stock_code", "corporate_action", "text"],
+                output_types=["analysis_report", "structured_data"]
+            ),
+            AgentCapability(
+                name="financial_impact_assessment",
+                description="财务影响评估：评估供股对公司财务结构和投资者的影响",
+                input_types=["financial_data", "corporate_action"],
+                output_types=["financial_analysis", "impact_assessment"]
+            ),
+            AgentCapability(
+                name="investment_recommendation",
+                description="投资建议：基于供股分析提供专业投资建议",
+                input_types=["analysis_report", "market_data"],
+                output_types=["recommendation", "investment_advice"]
+            ),
+            AgentCapability(
+                name="risk_evaluation",
+                description="风险评估：识别和评估供股相关的投资风险",
+                input_types=["corporate_action", "market_data"],
+                output_types=["risk_assessment", "risk_report"]
+            ),
+            AgentCapability(
+                name="market_impact_analysis",
+                description="市场影响分析：分析供股对股价和市场的短中长期影响",
+                input_types=["market_data", "corporate_action"],
+                output_types=["market_analysis", "price_impact"]
+            )
         ]
 
     @property
