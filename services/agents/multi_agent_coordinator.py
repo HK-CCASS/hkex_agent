@@ -22,7 +22,7 @@
 
 技术特性：
 - 异步编程：全面支持异步操作
-- 错误恢复：内置容错和重试机制
+- 错误恢复：内置容错和重试机制Ò
 - 性能优化：并发处理和智能缓存
 - 扩展性：模块化设计，易于添加新专家
 
@@ -758,10 +758,6 @@ class MultiAgentCoordinator:
             - error: 错误信息（如果不健康）
             
         Example:
-            >>> health = await coordinator.get_system_health()
-            >>> print(health["coordinator_status"])
-            "running"
-            >>> print(health["expert_health"]["rights_issue"]["status"])
             "healthy"
             
         Note:
@@ -830,8 +826,7 @@ class MultiAgentCoordinator:
                         knowledge = expert_knowledge[expert_type]
                         analysis["knowledge_context"] = {"total_entries": knowledge.get("total_entries", 0),
                                                          "knowledge_summary": knowledge.get("knowledge_summary", ""),
-                                                         "similar_cases": knowledge.get("similar_cases", [])[:3],
-                                                         # 限制数量
+                                                         "similar_cases": knowledge.get("similar_cases", [])[:3], # 限制数量
                                                          "key_insights": self._extract_key_insights_from_knowledge(
                                                              knowledge)}
 
