@@ -39,6 +39,19 @@ python-dotenv==1.0.0
 asyncio-throttle==1.0.2
 aiofiles==23.2.1
 
+# MCP服务支持
+mcp==1.1.0
+jsonschema==4.23.0
+sse-starlette==1.8.2
+
+# 监控和性能
+prometheus-client==0.20.0
+slowapi==0.1.9
+psutil==5.9.8
+
+# 连接池和错误处理
+tenacity==8.5.0
+
 # 测试依赖
 pytest==8.3.2
 pytest-asyncio==0.24.0

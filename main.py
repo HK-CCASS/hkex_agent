@@ -38,6 +38,7 @@ from fastapi.responses import JSONResponse
 
 from config.settings import get_settings
 from services.agents.multi_agent_coordinator import MultiAgentCoordinator
+from hkex_mcp.server.hkex_mcp_server import HKEXMCPServer
 
 # 配置日志 - 强制设置确保INFO级别输出
 logging.basicConfig(
@@ -54,8 +55,9 @@ if not root_logger.handlers:
     root_logger.addHandler(handler)
 logger = logging.getLogger(__name__)
 
-# 全局协调器实例
+# 全局协调器实例和MCP服务器
 coordinator: Optional[MultiAgentCoordinator] = None
+mcp_server: Optional[HKEXMCPServer] = None
 
 
 @asynccontextmanager
@@ -82,7 +84,7 @@ async def lifespan(app: FastAPI):
         这是FastAPI推荐的应用生命周期管理方式，
         确保资源的正确初始化和清理
     """
-    global coordinator
+    global coordinator, mcp_server
     
     logger.info("🚀 启动HKEX多Agent分析系统...")
     
@@ -91,7 +93,11 @@ async def lifespan(app: FastAPI):
         coordinator = MultiAgentCoordinator()
         await coordinator.initialize()
         
-        logger.info("✅ 多Agent系统初始化完成")
+        # 初始化MCP服务器
+        mcp_server = HKEXMCPServer(fastapi_app=app)
+        await mcp_server.initialize()
+        
+        logger.info("✅ 多Agent系统和MCP服务初始化完成")
         yield
         
     except Exception as e:
@@ -101,6 +107,8 @@ async def lifespan(app: FastAPI):
     finally:
         # 清理资源
         logger.info("🛑 正在关闭系统...")
+        if mcp_server:
+            await mcp_server.shutdown()
         if coordinator:
             await coordinator.shutdown()
         logger.info("✅ 系统已关闭")
@@ -145,6 +153,21 @@ def get_coordinator() -> MultiAgentCoordinator:
     if coordinator is None:
         raise HTTPException(status_code=503, detail="系统尚未初始化完成")
     return coordinator
+
+
+def get_mcp_server() -> HKEXMCPServer:
+    """
+    依赖注入函数：获取MCP服务器实例
+    
+    Returns:
+        HKEXMCPServer: 已初始化的MCP服务器实例
+        
+    Raises:
+        HTTPException: 当MCP服务器尚未初始化完成时抛出503错误
+    """
+    if mcp_server is None:
+        raise HTTPException(status_code=503, detail="MCP服务器尚未初始化完成")
+    return mcp_server
 
 
 @app.get("/")
@@ -989,7 +1012,7 @@ if __name__ == "__main__":
     
     配置说明：
     - host="0.0.0.0": 允许外部访问
-    - port=8168: 默认端口
+    - port=8168: 默认端口-
     - reload=True: 开发模式，文件变更时自动重载
     - log_level="info": 日志级别
     
