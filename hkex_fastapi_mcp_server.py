@@ -1,0 +1,226 @@
+#!/usr/bin/env python3
+# -*- coding: utf-8 -*-
+"""
+HKEX Agent MCP 服务器 - 完全基于 fastapi_mcp 库实现
+完全模仿 ccass_mcp 的成功实现模式
+"""
+
+import asyncio
+import logging
+import sys
+from pathlib import Path
+from datetime import datetime, date
+from typing import Dict, Any, Optional
+from contextlib import asynccontextmanager
+
+# 添加项目根目录到 Python 路径
+project_root = Path(__file__).parent
+sys.path.insert(0, str(project_root))
+
+from fastapi import FastAPI, Depends
+from fastapi.middleware.cors import CORSMiddleware
+from fastapi_mcp import FastApiMCP
+import uvicorn
+
+# 导入工具
+from hkex_mcp.tools.rights_issue_tools import RightsIssueTools
+
+# 设置日志
+logging.basicConfig(
+    level=logging.INFO,
+    format='%(asctime)s - %(name)s - %(levelname)s - %(message)s'
+)
+logger = logging.getLogger(__name__)
+
+# 全局工具实例
+rights_tools = None
+
+async def get_rights_tools():
+    """依赖注入：获取供股分析工具实例"""
+    global rights_tools
+    if rights_tools is None:
+        rights_tools = RightsIssueTools()
+        await rights_tools.initialize()
+        logger.info("✅ 供股分析工具初始化完成")
+    return rights_tools
+
+@asynccontextmanager
+async def lifespan(app: FastAPI):
+    """应用生命周期管理"""
+    logger.info("🚀 启动 HKEX Agent MCP 服务器...")
+    
+    try:
+        # 初始化工具
+        await get_rights_tools()
+        logger.info("🛠️ MCP 工具路由已准备就绪")
+        
+        yield
+        
+    except Exception as e:
+        logger.error(f"❌ 服务器启动失败: {e}")
+        raise
+    finally:
+        logger.info("🔚 HKEX Agent MCP 服务器已关闭")
+
+# 创建 FastAPI 应用 - 完全模仿 ccass_mcp
+app = FastAPI(
+    title="HKEX Agent MCP Server",
+    description="港交所供股分析智能代理MCP服务器",
+    version="1.0.0",
+    lifespan=lifespan
+)
+
+# 添加 CORS 中间件 - 与 ccass_mcp 相同
+app.add_middleware(
+    CORSMiddleware,
+    allow_origins=["*"],
+    allow_credentials=True,
+    allow_methods=["*"],
+    allow_headers=["*"],
+)
+
+# 创建 APIRouter - 模仿 ccass_mcp 的工具结构
+from fastapi import APIRouter
+
+router = APIRouter(prefix="/tools", tags=["HKEX MCP Tools"])
+
+# 工具1: 供股分析 - 完全模仿 ccass_mcp 的端点风格
+@router.post("/analyze-rights-issue", operation_id="analyze_rights_issue")
+async def analyze_rights_issue(
+    stock_code: str,
+    company_name: Optional[str] = None,
+    announcement_date: Optional[str] = None,
+    tools: RightsIssueTools = Depends(get_rights_tools)
+) -> Dict[str, Any]:
+    """
+    分析港股企业供股行动，提供全面的财务分析和投资建议
+    
+    Args:
+        stock_code: 港股代码（例如：00200, 00821, 06928）
+        company_name: 公司名称（可选，用于验证）
+        announcement_date: 公告日期（可选，格式：YYYY-MM-DD）
+        
+    Returns:
+        完整的供股分析报告，包含财务分析、投资建议、风险评估等
+    """
+    try:
+        logger.info(f"开始分析股票 {stock_code} 的供股情况")
+        
+        # 调用分析工具
+        result = await tools._analyze_rights_issue(
+            stock_code=stock_code,
+            company_name=company_name,
+            announcement_date=announcement_date
+        )
+        
+        logger.info(f"股票 {stock_code} 分析完成")
+        
+        return {
+            "success": True,
+            "data": {
+                "stock_code": stock_code,
+                "company_name": company_name,
+                "analysis_result": result,
+                "timestamp": datetime.now().isoformat(),
+                "analysis_type": "rights_issue",
+                "completeness_rate": result.get("data", {}).get("performance_metrics", {}).get("completeness_rate", 0),
+                "analysis_duration": result.get("data", {}).get("performance_metrics", {}).get("analysis_duration", 0)
+            },
+            "message": f"✅ 股票 {stock_code} 供股分析完成"
+        }
+        
+    except Exception as e:
+        logger.error(f"分析股票 {stock_code} 失败: {e}")
+        return {
+            "success": False,
+            "data": {
+                "stock_code": stock_code,
+                "company_name": company_name,
+                "error": str(e),
+                "timestamp": datetime.now().isoformat()
+            },
+            "message": f"❌ 股票 {stock_code} 分析失败: {str(e)}"
+        }
+
+# 包含工具路由 - 模仿 ccass_mcp
+app.include_router(router)
+
+# 创建并配置 MCP 服务器 - 完全模仿 ccass_mcp
+mcp = FastApiMCP(
+    app,
+    name="hkex-rights-issue-analyzer"
+)
+
+logger.info("🎯 MCP 服务器已配置，工具将从 FastAPI 路由自动生成")
+
+# MCP 服务器挂载 - 使用新的方法
+mcp.mount_sse()  # 专门挂载 SSE 端点
+
+logger.info("✅ MCP 服务器已挂载，SSE 端点已生成")
+
+@app.get("/")
+async def root():
+    """根路径 - 服务器状态信息 - 模仿 ccass_mcp"""
+    return {
+        "service": "HKEX Rights Issue Analyzer MCP Server",
+        "version": "1.0.0",
+        "status": "运行中",
+        "description": "港交所供股分析智能代理MCP服务器",
+        "tools_count": 1,
+        "available_tools": [
+            "analyze_rights_issue"
+        ],
+        "framework": "FastAPI + fastapi_mcp",
+        "protocol": "MCP (Model Context Protocol)"
+    }
+
+@app.get("/health")
+async def health_check():
+    """健康检查端点 - 模仿 ccass_mcp"""
+    try:
+        # 检查工具是否可用
+        tools = await get_rights_tools()
+        
+        return {
+            "status": "healthy",
+            "tools": "available",
+            "tools_count": 1,
+            "timestamp": datetime.now().isoformat()
+        }
+        
+    except Exception as e:
+        logger.error(f"健康检查失败: {e}")
+        from fastapi import HTTPException
+        raise HTTPException(status_code=503, detail=f"服务不健康: {str(e)}")
+
+@app.get("/tools")
+async def list_tools():
+    """列出所有可用的 MCP 工具 - 模仿 ccass_mcp"""
+    tools_info = [
+        {
+            "name": "analyze_rights_issue",
+            "description": "分析港股企业供股行动，提供全面的财务分析和投资建议",
+            "endpoint": "/tools/analyze-rights-issue"
+        }
+    ]
+    
+    return {
+        "tools": tools_info,
+        "tools_count": len(tools_info)
+    }
+
+def main():
+    """主函数 - 模仿 ccass_mcp"""
+    logger.info("🎬 启动 HKEX Agent MCP 服务器...")
+    
+    uvicorn.run(
+        "hkex_fastapi_mcp_server:app",  # 使用模块名:app 格式
+        host="0.0.0.0",  # 监听所有网络接口，支持局域网访问
+        port=8188,
+        reload=False,
+        log_level="info",
+        access_log=True
+    )
+
+if __name__ == "__main__":
+    main()

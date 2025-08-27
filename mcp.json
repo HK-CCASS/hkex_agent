@@ -1,0 +1,13 @@
+{
+  "mcpServers": {
+    "hkex-rights-issue-analyzer-lan": {
+      "type": "sse",
+      "url": "http://192.168.3.13:8188/sse",
+      "description": "港交所供股分析智能代理 - 局域网模式",
+      "name": "hkex-rights-issue-analyzer-lan",
+      "baseUrl": "http://192.168.3.13:8188",
+      "isActive": true,
+      "timeout": 120
+    }
+  }
+}

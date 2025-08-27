@@ -1,0 +1,30 @@
+# 排除文件名过长的PDF文件目录
+hekxannpdf/
+# 排除其他不需要的文件
+.git/
+.venv/
+__pycache__/
+*.pyc
+*.pyo
+*.pyd
+.pytest_cache/
+.DS_Store
+.idea/
+*.log
+volumes/
+web-bundles/
+docs/执行报告/
+
+# 排除测试文件
+test_*.py
+*_test.py
+tests/
+
+# 排除开发配置
+.env
+.env.local
+.env.example
+
+# 排除文档
+README.md
+*.md
