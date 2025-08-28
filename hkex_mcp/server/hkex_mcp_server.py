@@ -109,10 +109,10 @@ class HKEXMCPServer:
                 self.metrics_middleware = MCPMetricsMiddleware()
                 logger.info("监控中间件已启用")
 
-            # 断路器 - 设置200秒超时以支持复杂的供股分析
+            # 断路器 - 设置300秒超时以支持复杂的供股分析（股价API重试：3×30秒 + 分析缓冲）
             self.circuit_breaker = CircuitBreaker(failure_threshold=self.settings.circuit_breaker_failure_threshold,
                 recovery_timeout=self.settings.circuit_breaker_recovery_timeout,
-                timeout=200.0)  # 200秒超时
+                timeout=300.0)  # 300秒超时，覆盖多次API调用
             logger.info("断路器已启用")
 
         except Exception as e:

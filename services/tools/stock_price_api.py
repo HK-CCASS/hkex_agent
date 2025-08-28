@@ -212,7 +212,7 @@ class StockPriceAPI:
 
         # 尝试主要数据源 (yfinance)
         if prefer_source in ['yahoo', 'yfinance']:
-            yfinance_data = self.get_yfinance_stock_data(stock_code, target_date)
+            yfinance_data = await asyncio.to_thread(self.get_yfinance_stock_data, stock_code, target_date)
             if yfinance_data.get('success'):
                 result.update({
                     'current_price_hkd': yfinance_data.get('current_price_hkd'),

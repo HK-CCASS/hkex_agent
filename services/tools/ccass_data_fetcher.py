@@ -125,7 +125,7 @@ class CcassDataFetcher:
 
     async def _get_ccass_database_fields(self, stock_code: str) -> Dict[str, Any]:
         """从CCASS数据库获取自由流通比例和5日变化"""
-        try:
+        def _execute_database_queries():
             with self.db.connection.cursor() as cursor:
                 # 1. 获取issueID
                 cursor.execute("SELECT issueID FROM issue WHERE stockCode = %s", (stock_code,))
@@ -194,6 +194,8 @@ class CcassDataFetcher:
                 return {'success': True, 'free_float_ratio': free_float_ratio, 'ccass_change_5d': ccass_change_5d,
                         'total_records': len(daily_records), 'latest_date': daily_records[0][0]}
 
+        try:
+            return await asyncio.to_thread(_execute_database_queries)
         except Exception as e:
             logger.error(f"查询CCASS数据库字段失败 {stock_code}: {e}")
             return {'success': False, 'error': str(e)}
@@ -221,7 +223,7 @@ class CcassDataFetcher:
             result['errors'].append("数据库未连接")
             return result
             
-        try:
+        def _execute_broker_holdings_query():
             with self.db.connection.cursor() as cursor:
                 # 1. 获取issueID
                 cursor.execute("SELECT issueID FROM issue WHERE stockCode = %s", (stock_code,))
@@ -266,6 +268,9 @@ class CcassDataFetcher:
                         result['errors'].append(f'未找到股票 {stock_code} 的最新数据')
                         
                 return result
+
+        try:
+            return await asyncio.to_thread(_execute_broker_holdings_query)
                 
         except Exception as e:
             logger.error(f"查询券商持股数据失败 {stock_code}: {e}")
