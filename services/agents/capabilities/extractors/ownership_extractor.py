@@ -389,11 +389,16 @@ C. 券商持股前5/前10变化率（若公告日与派送日两时点数据均�
         """获取股价数据（支持双时间与三时间）"""
         try:
             announcement_date = context.get('announcement_date') or context.get('公告日期')
-            if not announcement_date:
-                logger.warning(f"缺少公告日期，无法获取股价数据: {stock_code}")
+            # 验证公告日期参数
+            if not announcement_date or announcement_date in ('数据未录入', '文档未提及', '', None):
+                logger.warning(f"公告日期无效或未提供({announcement_date})，无法获取股价数据: {stock_code}")
                 return
 
             allotment_date = context.get('allotment_date') or context.get('派送日')
+            # 验证派送日期参数
+            if allotment_date and allotment_date in ('数据未录入', '文档未提及', ''):
+                logger.info(f"派送日期无效({allotment_date})，设为None: {stock_code}")
+                allotment_date = None
 
             if allotment_date:
                 # 三时间
@@ -481,9 +486,15 @@ C. 券商持股前5/前10变化率（若公告日与派送日两时点数据均�
             announcement_date = context.get('announcement_date') or context.get('公告日期')
             allotment_date = context.get('allotment_date') or context.get('派送日')
 
-            if not announcement_date:
-                logger.warning(f"缺少公告日期，跳过券商持股数据获取: {stock_code}")
+            # 验证日期参数，防止传递默认占位符
+            if not announcement_date or announcement_date in ('数据未录入', '文档未提及', '', None):
+                logger.warning(f"公告日期无效或未提供({announcement_date})，跳过券商持股数据获取: {stock_code}")
                 return
+
+            # 验证派送日期
+            if allotment_date and allotment_date in ('数据未录入', '文档未提及', ''):
+                logger.info(f"派送日期无效({allotment_date})，设为None: {stock_code}")
+                allotment_date = None
 
             capability_result = await self.stock_data_tool.get_broker_holdings_data(
                 stock_code=stock_code,

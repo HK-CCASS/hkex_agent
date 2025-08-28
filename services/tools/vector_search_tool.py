@@ -63,10 +63,14 @@ class VectorSearchTool:
         """
         # 导入settings获取配置
         from config.settings import settings
+        import uuid
 
         self.milvus_host = milvus_host or settings.milvus_host
         self.milvus_port = milvus_port or settings.milvus_port
         self.collection_name = collection_name or settings.pdf_embeddings_collection
+
+        # 为每个实例生成唯一的连接别名，避免并发连接冲突
+        self.connection_alias = f"milvus_conn_{uuid.uuid4().hex[:8]}"
 
         # 初始化嵌入客户端
         self.embedding_client = SiliconFlowEmbeddingClient()
@@ -75,25 +79,31 @@ class VectorSearchTool:
         self.collection = None
         self._connected = False
 
-        logger.info(f"向量搜索工具初始化: {self.milvus_host}:{self.milvus_port}")
+        logger.info(f"向量搜索工具初始化: {self.milvus_host}:{self.milvus_port}, 连接别名: {self.connection_alias}")
 
     async def connect(self) -> bool:
         """连接到Milvus"""
         try:
-            # 连接Milvus
-            connections.connect(alias="default", host=self.milvus_host, port=self.milvus_port)
+            # 检查连接是否已存在
+            existing_connections = connections.list_connections()
+            if self.connection_alias in [conn[0] for conn in existing_connections]:
+                logger.debug(f"连接 {self.connection_alias} 已存在，复用连接")
+            else:
+                # 创建新连接，使用唯一别名
+                connections.connect(alias=self.connection_alias, host=self.milvus_host, port=self.milvus_port)
+                logger.debug(f"创建新的Milvus连接: {self.connection_alias}")
 
             # 检查集合是否存在
-            if not utility.has_collection(self.collection_name):
+            if not utility.has_collection(self.collection_name, using=self.connection_alias):
                 logger.error(f"集合 {self.collection_name} 不存在")
                 return False
 
-            # 加载集合
-            self.collection = Collection(self.collection_name)
+            # 加载集合，指定使用的连接别名
+            self.collection = Collection(self.collection_name, using=self.connection_alias)
             self.collection.load()
 
             self._connected = True
-            logger.info(f"成功连接到Milvus集合: {self.collection_name}")
+            logger.info(f"成功连接到Milvus集合: {self.collection_name} (连接: {self.connection_alias})")
             return True
 
         except Exception as e:
@@ -472,17 +482,17 @@ class VectorSearchTool:
     async def close(self):
         """关闭连接"""
         try:
-            if self._connected:
-                connections.disconnect("default")
+            if self._connected and hasattr(self, 'connection_alias'):
+                connections.disconnect(self.connection_alias)
                 self._connected = False
-                logger.info("Milvus连接已关闭")
+                logger.info(f"Milvus连接已关闭: {self.connection_alias}")
         except Exception as e:
             logger.warning(f"关闭连接时出错: {e}")
 
     def __del__(self):
         """析构函数"""
-        if hasattr(self, '_connected') and self._connected:
+        if hasattr(self, '_connected') and self._connected and hasattr(self, 'connection_alias'):
             try:
-                connections.disconnect("default")
+                connections.disconnect(self.connection_alias)
             except:
                 pass
