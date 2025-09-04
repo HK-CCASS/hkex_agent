@@ -4,10 +4,10 @@
 配股基础信息提取器，负责从placement表提取配股的基础信息字段。
 作为第1组提取器，为其他7个专业组提供准确的上下文信息。
 
-目标字段（15个业务字段）：
+目标字段（13个业务字段）：
 - stock_code, company_name, announcement_date
-- placement_price, placement_price_premium_text, placement_price_premium
-- new_shares_ratio, current_price, current_price_premium_text, current_price_premium
+- placement_price, placement_price_premium
+- new_shares_ratio, current_price, current_price_premium
 - placement_agent, authorization_method, placement_method, completion_date, status
 
 数据源: ClickHouse placement表
@@ -35,8 +35,8 @@ class PlacementBasicInfoExtractor(BaseFieldExtractor):
     """
 
     def __init__(self):
-        target_fields = ["股票代码", "公司名称", "公告日期", "配股价（港币）", "配股价溢价(折让)文本",
-            "配股价溢价(折让)比例", "新股比例", "现价（港币）", "现价溢价(折让)文本", "现价溢价(折让)比例", "配售代理",
+        target_fields = ["股票代码", "公司名称", "公告日期", "配股价（港币）", "配股价溢价(折让)",
+            "新股比例", "现价（港币）", "现价溢价(折让)", "配售代理",
             "授权方式", "配售方式", "完成配售日期", "状态"]
 
         super().__init__("配股基础信息", target_fields)
@@ -208,12 +208,14 @@ class PlacementBasicInfoExtractor(BaseFieldExtractor):
             put('公司名称', placement_info.get('company_name'))
             put('公告日期', placement_info.get('announcement_date'))
             put('配股价（港币）', placement_info.get('placement_price'))
-            put('配股价溢价(折让)文本', placement_info.get('placement_price_premium_text'))
-            put('配股价溢价(折让)比例', placement_info.get('placement_price_premium'))
-            put('新股比例', placement_info.get('new_shares_ratio'))
+            put('配股价溢价(折让)', placement_info.get('placement_price_premium_text'))
+            new_shares_ratio = placement_info.get('new_shares_ratio')
+            if new_shares_ratio and str(new_shares_ratio).strip():
+                put('新股比例', f"{new_shares_ratio}%")
+            else:
+                put('新股比例', new_shares_ratio)
             put('现价（港币）', placement_info.get('current_price'))
-            put('现价溢价(折让)文本', placement_info.get('current_price_premium_text'))
-            put('现价溢价(折让)比例', placement_info.get('current_price_premium'))
+            put('现价溢价(折让)', placement_info.get('current_price_premium_text'))
             put('配售代理', placement_info.get('placement_agent'))
             put('授权方式', placement_info.get('authorization_method'))
             put('配售方式', placement_info.get('placement_method'))
@@ -225,8 +227,8 @@ class PlacementBasicInfoExtractor(BaseFieldExtractor):
             basic_fields.setdefault('更新时间', str(placement_info.get('updated_at', '数据未录入')))
 
             # 5) 补齐所有期望字段（缺失标注"数据未录入"）
-            all_expected_fields = ['股票代码', '公司名称', '公告日期', '配股价（港币）', '配股价溢价(折让)文本',
-                '配股价溢价(折让)比例', '新股比例', '现价（港币）', '现价溢价(折让)文本', '现价溢价(折让)比例',
+            all_expected_fields = ['股票代码', '公司名称', '公告日期', '配股价（港币）', '配股价溢价(折让)',
+                '新股比例', '现价（港币）', '现价溢价(折让)',
                 '配售代理', '授权方式', '配售方式', '完成配售日期', '状态', '创建时间', '更新时间']
             for key in all_expected_fields:
                 basic_fields.setdefault(key, '数据未录入')
@@ -248,17 +250,15 @@ class PlacementBasicInfoExtractor(BaseFieldExtractor):
                     2. 公司名称：提取完整的中文公司名称
                     3. 公告日期：统一格式为YYYY-MM-DD
                     4. 配股价：以港币为单位，保留小数点，金额中允许千分位分隔符（如1,234.56）
-                    5. 配股价溢价(折让)文本：描述配股价相较现价的溢价或折让情况
-                    6. 配股价溢价(折让)比例：百分比形式，如"5%"或"-3%"
+                    5. 配股价溢价(折让)：描述配股价相较现价的溢价或折让情况
                     7. 新股比例：格式如"10%"、"15.5%"等
                     8. 现价：当前股价，港元单位，保留小数点，金额中允许千分位分隔符
-                    9. 现价溢价(折让)文本：描述现价相较配股价的溢价或折让情况
-                    10. 现价溢价(折让)比例：百分比形式，如"5%"或"-3%"
-                    11. 配售代理：负责配售的机构名称
-                    12. 授权方式：一般授权/特别授权
-                    13. 配售方式：尽力基准/包销等
-                    14. 完成配售日期：配股完成的日期，格式YYYY-MM-DD
-                    15. 状态：如"进行中"、"已完成"、"已取消"等
+                    9. 现价溢价(折让)：描述现价相较配股价的溢价或折让情况
+                    10. 配售代理：负责配售的机构名称
+                    11. 授权方式：一般授权/特别授权
+                    12. 配售方式：尽力基准/包销等
+                    13. 完成配售日期：配股完成的日期，格式YYYY-MM-DD
+                    14. 状态：如"进行中"、"已完成"、"已取消"等
                 
                     注意事项：
                     - 严格按照字段名称输出
@@ -280,7 +280,7 @@ class PlacementBasicInfoExtractor(BaseFieldExtractor):
 
     def _load_recall_query(self) -> str:
         """加载配股基础信息召回查询关键词"""
-        return "股票代码，公司名称，公告日期，配股价（港币），配股价溢价(折让)文本，配股价溢价(折让)比例，新股比例，现价（港币），现价溢价(折让)文本，现价溢价(折让)比例，配售代理，授权方式，配售方式，完成配售日期，状态"
+        return "股票代码，公司名称，公告日期，配股价（港币），配股价溢价(折让)，新股比例，现价（港币），现价溢价(折让)，配售代理，授权方式，配售方式，完成配售日期，状态"
 
     def _validate_specific_field(self, field_name: str, field_value: str) -> str:
         """配股基础信息字段的特定验证"""

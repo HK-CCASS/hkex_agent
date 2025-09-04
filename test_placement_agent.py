@@ -183,38 +183,34 @@ async def test_placement_agent_integration():
 
 
 async def main():
-    """主测试函数"""
-    logger.info("🚀 开始配股Agent集成测试套件")
+    """主测试函数 - 只测试00164股票代码"""
+    logger.info("🚀 开始配股Agent 00164集成测试套件")
     logger.info("=" * 50)
+    logger.info("📊 测试目标: 00164股票代码的所有8个配股提取器")
 
     test_results = []
 
-    # # 测试1: 基础功能
-    # logger.info("\n📋 测试1: 配股Agent基础功能")
-    # result1 = await test_placement_agent_basic()
-    # test_results.append(("基础功能", result1))
+    # 测试1: 字段分类提取器
+    logger.info("\n📋 测试1: 字段分类提取器")
+    result1 = await test_field_category_extractor()
+    test_results.append(("字段分类提取器", result1))
 
-    # # 测试2: 字段分类提取器
-    # logger.info("\n📋 测试2: 字段分类提取器")
-    # result2 = await test_field_category_extractor()
-    # test_results.append(("字段分类提取器", result2))
+    # 测试2: 字段提取流程
+    logger.info("\n📋 测试2: 配股字段提取流程（使用placement提取器，非rights_issue）")
+    result2 = await test_placement_extraction_flow()
+    test_results.append(("字段提取流程", result2))
 
-    # 测试3: 字段提取流程
-    logger.info("\n📋 测试3: 配股字段提取流程（使用placement提取器，非rights_issue）")
-    result3 = await test_placement_extraction_flow()
-    test_results.append(("字段提取流程", result3))
-
-    # 测试4: 完整集成
-    logger.info("\n📋 测试4: 配股Agent完整集成")
-    result4 = await test_placement_agent_integration()
-    test_results.append(("完整集成", result4))
+    # 测试3: 完整集成
+    logger.info("\n📋 测试3: 配股Agent完整集成")
+    result3 = await test_placement_agent_integration()
+    test_results.append(("完整集成", result3))
 
     # 检查是否还有混淆的日志
     logger.info("\n🔍 检查配股数据纯净性:")
-    if "供股完成" in str(result4):
+    if "供股完成" in str(result3):
         logger.error("❌ 发现使用了'供股完成'状态，数据被供股逻辑污染！")
         return False
-    elif "供股" in str(result4):
+    elif "供股" in str(result3):
         logger.warning("⚠️  发现日志中仍有'供股'相关信息，可能存在轻微混淆")
     else:
         logger.info("✅ 数据纯净，未发现供股逻辑混淆")

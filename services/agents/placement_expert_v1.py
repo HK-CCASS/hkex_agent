@@ -284,9 +284,9 @@ class PlacementExpertV1(BaseExpertAgent):
         """组织提取的数据为结构化格式"""
         try:
             # 定义字段分组映射
-            field_groups = {"基础信息": ["股票代码", "公司名称", "公告日期", "配股价（港币）", "配股价溢价(折让)文本",
-                                         "配股价溢价(折让)比例", "新股比例", "现价（港币）", "现价溢价(折让)文本",
-                                         "现价溢价(折让)比例", "配售代理", "授权方式", "配售方式", "完成配售日期",
+            field_groups = {"基础信息": ["股票代码", "公司名称", "公告日期", "配股价（港币）", "配股价溢价(折让)",
+                                         "新股比例", "现价（港币）", "现价溢价(折让)",
+                                         "配售代理", "授权方式", "配售方式", "完成配售日期",
                                          "状态"],
                             "配股结构": ["配售股份数", "配售前已发行股本", "配售后已发行股本", "占现有股本比例",
                                          "占扩大后股本比例", "每股面值", "募资总额", "募资净额", "每股净配售价",
@@ -325,7 +325,7 @@ class PlacementExpertV1(BaseExpertAgent):
 
     async def _generate_analysis_report(self, stock_code: str, organized_data: Dict[str, Any],
                                         quality_report: Dict[str, Any], extraction_statistics: Dict[str, Any] = None) -> \
-    Dict[str, Any]:
+            Dict[str, Any]:
         """生成包含基本信息、提取器信息和总结分析的完整智能分析报告"""
         try:
             # 准备分析上下文
