@@ -727,9 +727,6 @@ class MultiAgentCoordinator:
         expert = self.experts['rights_issue']
         return await expert.analyze_rights_issue_v2(stock_code, company_name, announcement_date=event_date)
 
-
-
-
     async def _enhance_analysis_with_knowledge(self, base_analysis: Dict[str, Any], expert_knowledge: Dict[str, Any]) -> \
             Dict[str, Any]:
         """用知识库增强分析"""
@@ -749,7 +746,8 @@ class MultiAgentCoordinator:
                         knowledge = expert_knowledge[expert_type]
                         analysis["knowledge_context"] = {"total_entries": knowledge.get("total_entries", 0),
                                                          "knowledge_summary": knowledge.get("knowledge_summary", ""),
-                                                         "similar_cases": knowledge.get("similar_cases", [])[:3], # 限制数量
+                                                         "similar_cases": knowledge.get("similar_cases", [])[:3],
+                                                         # 限制数量
                                                          "key_insights": self._extract_key_insights_from_knowledge(
                                                              knowledge)}
 

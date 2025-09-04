@@ -51,18 +51,25 @@ class AgentRole(Enum):
     Attributes:
         RIGHTS_ISSUE_EXPERT: 供股专家，专门分析供股企业行动
             - 分析供股比例和价格影响
-            
+
+        PLACEMENT_EXPERT: 配股专家，专门分析配股企业行动
+            - 分析配股比例和价格影响
+
         COORDINATOR: 协调者，管理整个分析流程
             - 任务分发和调度
             - 结果收集和整合
             - 系统监控和错误处理
-            
+
     Usage:
         >>> role = AgentRole.RIGHTS_ISSUE_EXPERT
         >>> print(role.value)
         "rights_issue_expert"
+        >>> role = AgentRole.PLACEMENT_EXPERT
+        >>> print(role.value)
+        "placement_expert"
     """
     RIGHTS_ISSUE_EXPERT = "rights_issue_expert"  # 供股专家
+    PLACEMENT_EXPERT = "placement_expert"  # 配股专家
     COORDINATOR = "coordinator"  # 协调者
 
 

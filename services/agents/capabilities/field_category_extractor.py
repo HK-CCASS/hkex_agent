@@ -98,8 +98,8 @@ class BaseFieldExtractor(ABC):
             search_results = await self._vector_search_documents(stock_code, context)
 
             if not search_results:
-                # 对于rights_issue_result，尝试使用基础上下文生成默认值，避免MCP环境挂起
-                if "供股结果" in self.extractor_name:
+                # 对于结果类提取器，尝试使用基础上下文生成默认值，避免MCP环境挂起
+                if "结果" in self.extractor_name:
                     logger.warning(f"{self.extractor_name}向量搜索失败，使用context计算回退")
                     return self._generate_rights_result_fallback(context)
                 else:
@@ -154,8 +154,19 @@ class BaseFieldExtractor(ABC):
             if use_multipath:
                 # 使用多路径搜索，提供最强的字段覆盖保障
                 logger.info(f"{self.extractor_name}使用多路径搜索增强覆盖率")
+
+                # 根据提取器类型动态选择文档类型
+                if "配股" in self.extractor_name or "placement" in self.extractor_name.lower():
+                    doc_types = ["配股"]  # 配股相关文档
+                elif "供股" in self.extractor_name or "rights" in self.extractor_name.lower():
+                    doc_types = ["供股"]  # 供股相关文档
+                else:
+                    # 默认使用配股文档（兼容性考虑）
+                    doc_types = ["配股"]
+                    logger.info(f"{self.extractor_name}未识别类型，默认使用配股文档")
+
                 results = await self.multipath_search.multipath_search(query=search_query, stock_code=stock_code,
-                    document_types=["供股"],  # 专注供股相关文档
+                    document_types=doc_types,  # 动态选择文档类型
                     target_results=15,  # 正确的参数名
                     date_range_months=12  # 扩大时间范围确保覆盖
                 )
@@ -390,7 +401,7 @@ class FieldCategoryExtractor:
         self.enable_multipath_search = enable_multipath_search
         logger.info(f"字段分类提取器初始化，多路径搜索: {'启用' if enable_multipath_search else '禁用'}")
 
-        # 初始化9个专门提取器（延迟加载）
+        # 初始化专门提取器（延迟加载）
         self.extractors = {}
         self._initialize_extractors()
 
@@ -401,17 +412,33 @@ class FieldCategoryExtractor:
         logger.info(f"字段分类提取器初始化完成，共{len(self.extractors)}个专门提取器")
 
     def _initialize_extractors(self):
-        """初始化8个专门提取器"""
+        """初始化专门提取器"""
         # 导入所有实现的提取器类
         from .extractors import EXTRACTOR_CLASSES
 
-        # 初始化所有8个专门提取器实例
-        extractor_configs = [('basic_info', 'BasicInfoExtractor', 21),
-                             ('stock_structure', 'StockStructureExtractor', 4),
-                             ('financial_data', 'FinancialDataExtractor', 6), ('fund_usage', 'FundUsageExtractor', 4),
-                             ('ownership', 'OwnershipExtractor', 4), ('timeline', 'TimelineExtractor', 4),
-                             ('rights_issue_result', 'RightsIssueResultExtractor', 7),
-                             ('underwriting', 'UnderwritingExtractor', 5)]
+        # 初始化所有专门提取器实例
+        # 支持配股和供股两种类型的提取器
+        extractor_configs = [
+            # 配股提取器配置
+            ('placement_basic_info', 'PlacementBasicInfoExtractor', 15),
+            ('placement_structure', 'PlacementStructureExtractor', 12),
+            ('placement_financial_data', 'PlacementFinancialDataExtractor', 4),
+            ('placement_fund_usage', 'PlacementFundUsageExtractor', 6),
+            ('placement_shareholder_structure', 'PlacementShareholderStructureExtractor', 2),
+            ('placement_timeline', 'PlacementTimelineExtractor', 6),
+            ('placement_result', 'PlacementResultExtractor', 4),
+            ('placement_underwriting', 'PlacementUnderwritingExtractor', 3),
+
+            # 供股提取器配置
+            ('basic_info', 'BasicInfoExtractor', 21),
+            ('stock_structure', 'StockStructureExtractor', 4),
+            ('financial_data', 'FinancialDataExtractor', 6),
+            ('fund_usage', 'FundUsageExtractor', 4),
+            ('ownership', 'OwnershipExtractor', 4),
+            ('timeline', 'TimelineExtractor', 4),
+            ('rights_issue_result', 'RightsIssueResultExtractor', 7),
+            ('underwriting', 'UnderwritingExtractor', 5)
+        ]
 
         for name, class_name, field_count in extractor_configs:
             try:
@@ -428,20 +455,21 @@ class FieldCategoryExtractor:
                 logger.error(f"初始化{class_name}提取器失败: {e}")
                 self.extractors[name] = {'class_name': class_name, 'field_count': field_count, 'instance': None}
 
-    async def extract_all_fields(self, stock_code: str) -> Dict[str, Any]:
+    async def extract_all_fields(self, stock_code: str, extractor_type: str = 'rights_issue') -> Dict[str, Any]:
         """
-        执行完整的9组字段并行LLM提取
-        
+        执行完整的字段并行提取（支持供股和配股）
+
         核心流程：
         1. 基础信息组提取（为其他组提供上下文）
-        2. 8个专业组并行LLM提取
+        2. 专业组并行LLM提取（根据类型选择对应提取器）
         3. 字段汇总和验证
         4. 质量评估和补充提取
         5. 返回完整结果
-        
+
         Args:
             stock_code: 股票代码
-            
+            extractor_type: 提取器类型 ('rights_issue' 或 'placement')
+
         Returns:
             完整的字段提取结果
         """
@@ -451,7 +479,7 @@ class FieldCategoryExtractor:
 
             # 第1步：基础信息组提取（必须先执行，为其他组提供上下文）
             logger.info("第1步：执行基础信息组LLM提取")
-            basic_result = await self._extract_basic_info(stock_code)
+            basic_result = await self._extract_basic_info(stock_code, extractor_type)
 
             if not basic_result.success:
                 logger.error(f"基础信息提取失败：{basic_result.error_message}")
@@ -461,9 +489,9 @@ class FieldCategoryExtractor:
             basic_context = basic_result.extracted_fields
             logger.info(f"基础信息提取完成：{basic_result.fields_count}个字段")
 
-            # 第2步：8个专业组并行LLM提取
-            logger.info("第2步：执行8个专业组并行LLM提取")
-            parallel_results = await self._extract_parallel_groups(stock_code, basic_context)
+            # 第2步：专业组并行提取
+            logger.info("第2步：执行专业组并行提取")
+            parallel_results = await self._extract_parallel_groups(stock_code, basic_context, extractor_type)
 
             # 第3步：结果汇总
             logger.info("第3步：汇总所有提取结果")
@@ -521,38 +549,74 @@ class FieldCategoryExtractor:
             logger.error(f"字段分类提取失败: {e}")
             return {"success": False, "error": f"字段分类提取过程中发生错误: {str(e)}", "extraction_status": "failed"}
 
-    async def _extract_basic_info(self, stock_code: str) -> FieldExtractionResult:
+    async def _extract_basic_info(self, stock_code: str, extractor_type: str = 'rights_issue') -> FieldExtractionResult:
         """提取基础信息组（第1组）"""
         try:
-            basic_extractor = self.extractors.get('basic_info', {}).get('instance')
+            # 根据类型选择对应的基础信息提取器
+            if extractor_type == 'placement':
+                basic_extractor = self.extractors.get('placement_basic_info', {}).get('instance')
+                extractor_name = "配股基础信息"
+            else:  # rights_issue
+                basic_extractor = self.extractors.get('basic_info', {}).get('instance')
+                extractor_name = "基础信息"
+
             if basic_extractor:
-                # 使用真实的BasicInfoExtractor进行提取
+                # 使用真实的基础信息提取器进行提取
                 result = await basic_extractor.extract(stock_code)
                 return result
             else:
                 # 回退到模拟结果
-                logger.warning("BasicInfoExtractor未初始化，使用模拟结果")
-                return FieldExtractionResult(success=True, extractor_name="基础信息",
-                                             extracted_fields={"股票代码": stock_code, "公司名称": "示例公司",
-                                                               "公告日期": "2024-01-15", "除权日": "2024-02-15",
-                                                               "供股价格（港元）": "2.50", "供股比例": "1供2",
-                                                               "现价（港元）": "3.20", "包销商": "示例投资银行",
-                                                               "最后接纳时间": "2024-02-10 16:00", "状态": "已完成"},
-                                             fields_count=10, metadata={'extraction_time': datetime.now().isoformat()})
+                logger.warning(f"{extractor_name}提取器未初始化，使用模拟结果")
+
+                if extractor_type == 'placement':
+                    mock_fields = {
+                        "股票代码": stock_code, "公司名称": "示例公司", "公告日期": "2024-01-15",
+                        "配股价（港币）": "2.50", "配股价溢价(折让)文本": "折让10%",
+                        "配股价溢价(折让)比例": "-10.0%", "新股比例": "15.0%",
+                        "现价（港币）": "2.75", "现价溢价(折让)文本": "溢价10%",
+                        "现价溢价(折让)比例": "10.0%", "配售代理": "示例投资银行",
+                        "授权方式": "一般授权", "配售方式": "尽力基准",
+                        "完成配售日期": "2024-02-15", "状态": "已完成"
+                    }
+                else:  # rights_issue
+                    mock_fields = {
+                        "股票代码": stock_code, "公司名称": "示例公司", "公告日期": "2024-01-15",
+                        "供股价（港币）": "2.50", "供股比例": "1供2", "现价（港币）": "3.20",
+                        "包销商": "示例投资银行", "除权日": "2024-02-15",
+                        "供股权开始买卖": "2024-02-01", "供股权结束买卖": "2024-02-10",
+                        "最后付款": "2024-02-15", "公布结果": "2024-02-20",
+                        "派送日": "2024-02-25", "状态": "已完成"
+                    }
+
+                return FieldExtractionResult(success=True, extractor_name=extractor_name,
+                                             extracted_fields=mock_fields, fields_count=len(mock_fields),
+                                             metadata={'extraction_time': datetime.now().isoformat()})
         except Exception as e:
             logger.error(f"基础信息提取异常: {e}")
             return FieldExtractionResult(success=False, extractor_name="基础信息", error_message=str(e))
 
-    async def _extract_parallel_groups(self, stock_code: str, basic_context: Dict[str, Any]) -> Dict[
+    async def _extract_parallel_groups(self, stock_code: str, basic_context: Dict[str, Any], extractor_type: str = 'rights_issue') -> Dict[
         str, FieldExtractionResult]:
         """分阶段执行专业组的LLM提取"""
 
-        # 第一批：可以完全并行的6个组
-        first_batch_groups = ['stock_structure', 'financial_data', 'fund_usage', 'ownership', 'timeline',
-                              'underwriting']
+        # 根据类型选择对应的专业组
+        if extractor_type == 'placement':
+            # 配股专业组
+            first_batch_groups = ['placement_structure', 'placement_financial_data', 'placement_fund_usage',
+                                  'placement_shareholder_structure', 'placement_timeline', 'placement_underwriting']
+
+            # 配股的第二批（结果类，需要特殊处理）
+            second_batch_groups = ['placement_result']
+        else:
+            # 供股专业组
+            first_batch_groups = ['stock_structure', 'financial_data', 'fund_usage', 'ownership', 'timeline',
+                                  'underwriting']
+
+            # 供股的第二批（结果类，需要股本结构数据）
+            second_batch_groups = ['rights_issue_result']
 
         # 第一批并行执行
-        logger.info(f"并行执行第一批6个专业组：{', '.join(first_batch_groups)}")
+        logger.info(f"并行执行第一批专业组：{', '.join(first_batch_groups)}")
         first_batch_tasks = []
         for group_name in first_batch_groups:
             task = self._extract_single_group(group_name, stock_code, basic_context)
@@ -562,7 +626,7 @@ class FieldCategoryExtractor:
 
         # 整理第一批结果
         results = {}
-        stock_structure_data = {}
+        structure_data = {}  # 用于保存结构数据
 
         for i, (group_name, _) in enumerate(first_batch_tasks):
             result = first_batch_results[i]
@@ -572,46 +636,51 @@ class FieldCategoryExtractor:
                                                             error_message=str(result))
             else:
                 results[group_name] = result
-                # 保存股本结构数据用于供股结果计算
-                if group_name == 'stock_structure' and result.success:
-                    stock_structure_data = result.extracted_fields
+                # 保存结构数据用于后续计算
+                if extractor_type == 'placement' and group_name == 'placement_structure' and result.success:
+                    structure_data = result.extracted_fields
+                elif extractor_type == 'rights_issue' and group_name == 'stock_structure' and result.success:
+                    structure_data = result.extracted_fields
 
-        # 第二批：需要股本结构数据的供股结果组
-        logger.info("执行供股结果组（依赖股本结构数据）")
-        logger.info(f"股本结构数据状态: {len(stock_structure_data)}个字段")
-        
-        enhanced_context = basic_context.copy()
-        enhanced_context['stock_structure'] = stock_structure_data
-        
-        try:
-            logger.info("开始rights_issue_result提取器执行")
-            rights_result_task = self._extract_single_group('rights_issue_result', stock_code, enhanced_context)
-            rights_result = await asyncio.wait_for(rights_result_task, timeout=180.0)
-            
-            if isinstance(rights_result, Exception):
-                logger.error(f"rights_issue_result组提取异常: {rights_result}")
-                results['rights_issue_result'] = FieldExtractionResult(success=False, extractor_name='rights_issue_result',
-                                                                       error_message=str(rights_result))
-            else:
-                success_status = "成功" if (hasattr(rights_result, 'success') and rights_result.success) else "失败"
-                field_count = getattr(rights_result, 'fields_count', 0)
-                logger.info(f"rights_issue_result提取完成: {success_status}, {field_count}个字段")
-                results['rights_issue_result'] = rights_result
-                
-        except asyncio.TimeoutError:
-            logger.error("rights_issue_result提取超时(180秒)，这可能是MCP环境挂起的原因")
-            results['rights_issue_result'] = FieldExtractionResult(
-                success=False, 
-                extractor_name='rights_issue_result',
-                error_message="提取超时(180秒)"
-            )
-        except Exception as e:
-            logger.error(f"rights_issue_result执行过程中发生未预期异常: {e}")
-            results['rights_issue_result'] = FieldExtractionResult(
-                success=False, 
-                extractor_name='rights_issue_result', 
-                error_message=f"执行异常: {str(e)}"
-            )
+        # 第二批：结果类字段（可能依赖结构数据）
+        if second_batch_groups:
+            logger.info(f"执行{second_batch_groups[0]}组")
+            logger.info(f"结构数据状态: {len(structure_data)}个字段")
+
+            enhanced_context = basic_context.copy()
+            if structure_data:
+                enhanced_context['structure_data'] = structure_data
+
+            for group_name in second_batch_groups:
+                try:
+                    logger.info(f"开始{group_name}提取器执行")
+                    result_task = self._extract_single_group(group_name, stock_code, enhanced_context)
+                    result = await asyncio.wait_for(result_task, timeout=180.0)
+
+                    if isinstance(result, Exception):
+                        logger.error(f"{group_name}组提取异常: {result}")
+                        results[group_name] = FieldExtractionResult(success=False, extractor_name=group_name,
+                                                                   error_message=str(result))
+                    else:
+                        success_status = "成功" if (hasattr(result, 'success') and result.success) else "失败"
+                        field_count = getattr(result, 'fields_count', 0)
+                        logger.info(f"{group_name}提取完成: {success_status}, {field_count}个字段")
+                        results[group_name] = result
+
+                except asyncio.TimeoutError:
+                    logger.error(f"{group_name}提取超时(180秒)")
+                    results[group_name] = FieldExtractionResult(
+                        success=False,
+                        extractor_name=group_name,
+                        error_message="提取超时(180秒)"
+                    )
+                except Exception as e:
+                    logger.error(f"{group_name}执行过程中发生未预期异常: {e}")
+                    results[group_name] = FieldExtractionResult(
+                        success=False,
+                        extractor_name=group_name,
+                        error_message=f"执行异常: {str(e)}"
+                    )
 
         return results
 
@@ -640,12 +709,13 @@ class FieldCategoryExtractor:
                 search_strategy = "多路径搜索" if self.enable_multipath_search else "标准增强搜索"
                 logger.info(f"使用真实提取器处理{group_name}组（{search_strategy}）")
 
-                # 为供股结果提取器传递完整上下文用于计算
-                if group_name == 'rights_issue_result':
+                # 为结果提取器传递完整上下文用于计算
+                if group_name in ['rights_issue_result', 'placement_result']:
                     # 构建包含基础信息和股本结构的完整上下文
+                    structure_key = 'placement_structure' if 'placement' in group_name else 'stock_structure'
                     full_context = {
-                        'basic_info': {k: v for k, v in basic_context.items() if k not in ['stock_structure']},
-                        'stock_structure': basic_context.get('stock_structure', {})}
+                        'basic_info': {k: v for k, v in basic_context.items() if k not in [structure_key]},
+                        structure_key: basic_context.get(structure_key, {})}
                     result = await extractor_instance.extract(stock_code, full_context)
                 else:
                     result = await extractor_instance.extract(stock_code, basic_context)
