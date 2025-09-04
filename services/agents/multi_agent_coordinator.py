@@ -37,11 +37,7 @@ from typing import Dict, List, Optional, Any
 
 from .agent_manager import AgentsManager
 from .base_agent import TaskPriority
-from .consolidation_expert import ConsolidationExpert
-from .market_expert import MarketExpert
-from .placement_expert import PlacementExpert
 from .rights_issue_expert_v2 import RightsIssueExpertV2
-from .summary_expert import SummaryExpert
 
 logger = logging.getLogger(__name__)
 
@@ -127,10 +123,6 @@ class MultiAgentCoordinator:
         
         专家代理类型：
         - RightsIssueExpertV2: 供股分析专家V2（基于8个专门提取器）
-        - PlacementExpert: 配股分析专家
-        - ConsolidationExpert: 合股分析专家
-        - MarketExpert: 市场环境分析专家
-        - SummaryExpert: 综合汇总分析专家
         
         可选组件：
         - AnalysisWorkflow: LangGraph驱动的工作流引擎
@@ -152,31 +144,7 @@ class MultiAgentCoordinator:
             self.manager.register_agent(rights_expert)
             logger.info("✅ 供股专家V2已注册")
 
-            # 创建并注册配股专家
-            placement_expert = PlacementExpert()
-            self.experts['placement'] = placement_expert
-            self.manager.register_agent(placement_expert)
-            logger.info("✅ 配股专家已注册")
-
-            # 创建并注册合股专家
-            consolidation_expert = ConsolidationExpert()
-            self.experts['consolidation'] = consolidation_expert
-            self.manager.register_agent(consolidation_expert)
-            logger.info("✅ 合股专家已注册")
-
-            # 创建并注册市场专家
-            market_expert = MarketExpert()
-            self.experts['market'] = market_expert
-            self.manager.register_agent(market_expert)
-            logger.info("✅ 市场专家已注册")
-
-            # 创建并注册汇总专家
-            summary_expert = SummaryExpert()
-            self.experts['summary'] = summary_expert
-            self.manager.register_agent(summary_expert)
-            logger.info("✅ 汇总专家已注册")
-
-            logger.info(f"🎉 多Agent系统初始化完成，共注册 {len(self.experts)} 个专家")
+            logger.info(f"🎉 单Agent系统初始化完成，共注册 {len(self.experts)} 个专家")
 
             # 初始化工作流引擎
             try:
@@ -301,10 +269,6 @@ class MultiAgentCoordinator:
             # 根据行动类型路由到相应专家
             if action_type == 'rights_issue':
                 result = await self._analyze_rights_issue(stock_code, company_name, event_date, additional_data)
-            elif action_type == 'placement':
-                result = await self._analyze_placement(stock_code, company_name, event_date, additional_data)
-            elif action_type == 'consolidation':
-                result = await self._analyze_consolidation(stock_code, company_name, event_date, additional_data)
             else:
                 return {"error": f"不支持的企业行动类型: {action_type}"}
 
@@ -385,12 +349,6 @@ class MultiAgentCoordinator:
             if action_type == 'rights_issue':
                 expert = self.experts['rights_issue']
                 comparison_result = await expert.compare_rights_issues(stock_codes, timeframe_days)
-            elif action_type == 'placement':
-                expert = self.experts['placement']
-                comparison_result = await expert.compare_placements(stock_codes, timeframe_days)
-            elif action_type == 'consolidation':
-                expert = self.experts['consolidation']
-                comparison_result = await expert.compare_consolidations(stock_codes, timeframe_days)
             else:
                 return {"error": f"不支持的比较类型: {action_type}"}
 
@@ -636,24 +594,12 @@ class MultiAgentCoordinator:
             # 主要专家分析
             if action_type == 'rights_issue':
                 expert_analyses['rights_issue'] = await self._analyze_rights_issue(stock_code, company_name, event_date)
-            elif action_type == 'placement':
-                expert_analyses['placement'] = await self._analyze_placement(stock_code, company_name, event_date)
-            elif action_type == 'consolidation':
-                expert_analyses['consolidation'] = await self._analyze_consolidation(stock_code, company_name,
-                                                                                     event_date)
 
-            # 市场环境分析（所有类型都需要）
-            expert_analyses['market'] = await self._analyze_market_environment(stock_code, company_name)
+            # 市场环境分析已停用
+            expert_analyses['market'] = None
 
-            # 2. 如果需要，执行汇总分析
+            # 2. 汇总分析已停用，直接设置为None
             summary_analysis = None
-            if include_summary and 'summary' in self.experts:
-                summary_expert = self.experts['summary']
-                summary_analysis = await summary_expert.comprehensive_analysis(expert_analyses=expert_analyses,
-                                                                               context={"action_type": action_type,
-                                                                                        "stock_code": stock_code,
-                                                                                        "company_name": company_name,
-                                                                                        "event_date": event_date})
 
             return {"analysis_type": "comprehensive", "action_type": action_type, "stock_code": stock_code,
                     "company_name": company_name, "event_date": event_date, "analysis_time": datetime.now().isoformat(),
@@ -689,15 +635,6 @@ class MultiAgentCoordinator:
                     if insight_type == 'rights_issue':
                         expert = self.experts['rights_issue']
                         return await expert.analyze_market_timing({"stock_code": stock_code})
-                    elif insight_type == 'placement':
-                        expert = self.experts['placement']
-                        return await expert.analyze_placement_strategy(stock_code)
-                    elif insight_type == 'consolidation':
-                        expert = self.experts['consolidation']
-                        return await expert.analyze_corporate_motivation(stock_code)
-                    elif insight_type == 'market':
-                        expert = self.experts['market']
-                        return await expert.analyze_market_environment(stock_code)
                     else:
                         return {"error": f"不支持的洞察类型: {insight_type}"}
                 except Exception as e:
@@ -790,22 +727,8 @@ class MultiAgentCoordinator:
         expert = self.experts['rights_issue']
         return await expert.analyze_rights_issue_v2(stock_code, company_name, announcement_date=event_date)
 
-    async def _analyze_placement(self, stock_code: str, company_name: str = None, event_date: str = None,
-                                 additional_data: Dict[str, Any] = None) -> Dict[str, Any]:
-        """分析配股事件"""
-        expert = self.experts['placement']
-        return await expert.analyze_placement_event(stock_code, company_name, event_date)
 
-    async def _analyze_consolidation(self, stock_code: str, company_name: str = None, event_date: str = None,
-                                     additional_data: Dict[str, Any] = None) -> Dict[str, Any]:
-        """分析合股事件"""
-        expert = self.experts['consolidation']
-        return await expert.analyze_consolidation_event(stock_code, company_name, event_date)
 
-    async def _analyze_market_environment(self, stock_code: str, company_name: str = None) -> Dict[str, Any]:
-        """分析市场环境"""
-        expert = self.experts['market']
-        return await expert.analyze_market_environment(stock_code, company_name)
 
     async def _enhance_analysis_with_knowledge(self, base_analysis: Dict[str, Any], expert_knowledge: Dict[str, Any]) -> \
             Dict[str, Any]:

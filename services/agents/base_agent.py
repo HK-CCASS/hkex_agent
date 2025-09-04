@@ -51,28 +51,6 @@ class AgentRole(Enum):
     Attributes:
         RIGHTS_ISSUE_EXPERT: 供股专家，专门分析供股企业行动
             - 分析供股比例和价格影响
-            - 计算理论除权价格
-            - 评估认购权价值
-            
-        PLACEMENT_EXPERT: 配股专家，专门分析配股企业行动
-            - 分析配股价格折让程度
-            - 评估对现有股东的稀释影响
-            - 计算配股后股价调整
-            
-        CONSOLIDATION_EXPERT: 合股专家，专门分析合股企业行动
-            - 分析合股比例的合理性
-            - 计算合股后股价调整
-            - 评估流通性影响
-            
-        MARKET_ANALYST: 市场分析师，提供宏观市场分析
-            - 行业板块分析
-            - 市场环境评估
-            - 同业比较分析
-            
-        SUMMARY_EXPERT: 汇总专家，整合各专家分析结果
-            - 综合各专家意见
-            - 生成最终投资建议
-            - 风险评估和总结
             
         COORDINATOR: 协调者，管理整个分析流程
             - 任务分发和调度
@@ -85,10 +63,6 @@ class AgentRole(Enum):
         "rights_issue_expert"
     """
     RIGHTS_ISSUE_EXPERT = "rights_issue_expert"  # 供股专家
-    PLACEMENT_EXPERT = "placement_expert"  # 配股专家
-    CONSOLIDATION_EXPERT = "consolidation_expert"  # 合股专家
-    MARKET_ANALYST = "market_analyst"  # 市场分析师
-    SUMMARY_EXPERT = "summary_expert"  # 汇总专家
     COORDINATOR = "coordinator"  # 协调者
 
 
@@ -377,11 +351,7 @@ class BaseExpertAgent(ABC):
     
     Architecture:
         BaseExpertAgent
-        ├── RightsIssueExpert (供股专家)
-        ├── PlacementExpert (配股专家)
-        ├── ConsolidationExpert (合股专家)
-        ├── MarketAnalyst (市场分析师)
-        └── SummaryExpert (汇总专家)
+        └── RightsIssueExpert (供股专家)
     
     Time Complexity: O(1) for initialization, O(n) for task execution where n depends on task complexity
     Space Complexity: O(m) where m is the size of task history and message queue
@@ -738,11 +708,6 @@ class BaseExpertAgent(ABC):
             TimeoutError: 当LLM响应超时时
             
         Example:
-            >>> context = "腾讯控股(0700.HK)计划进行1:10供股"
-            >>> user_message = "请分析这次供股对股价的影响"
-            >>> result = await agent.chat_with_llm(user_message, context)
-            >>> print(result)  # 返回详细的供股影响分析
-            
         Configuration:
             - temperature=0.7: 平衡创造性和准确性
             - max_tokens=2000: 限制回复长度，确保响应效率
@@ -823,9 +788,9 @@ class BaseExpertAgent(ABC):
             - 数据共享：传递分析所需的原始数据
             
         Example:
-            >>> # 发送分析结果给汇总专家
+            >>> # 发送分析结果给供股专家
             >>> message = agent.send_message(
-            ...     receiver_id="summary_expert_001",
+            ...     receiver_id="rights_issue_expert_001",
             ...     content={"analysis": "供股影响评估", "result": {...}},
             ...     message_type="response"
             ... )
@@ -840,7 +805,7 @@ class BaseExpertAgent(ABC):
         Space Complexity: O(n) where n is the size of message content
         """
         message = AgentMessage(sender_id=self.agent_id, receiver_id=receiver_id, message_type=message_type,
-            content=content)
+                               content=content)
 
         logger.info(f"Agent {self.name} 发送消息到 {receiver_id}: {message_type}")
         return message
@@ -940,9 +905,10 @@ class BaseExpertAgent(ABC):
         Space Complexity: O(1)
         """
         return {"agent_id": self.agent_id, "name": self.name, "role": self.role.value, "is_active": self.is_active,
-            "current_task": self.current_task.title if self.current_task else None,
-            "total_tasks_completed": self.total_tasks_completed, "average_response_time": self.average_response_time,
-            "message_queue_size": len(self.message_queue), "capabilities": [cap.name for cap in self.capabilities]}
+                "current_task": self.current_task.title if self.current_task else None,
+                "total_tasks_completed": self.total_tasks_completed,
+                "average_response_time": self.average_response_time, "message_queue_size": len(self.message_queue),
+                "capabilities": [cap.name for cap in self.capabilities]}
 
     def validate_task_input(self, task: AgentTask) -> bool:
         """
