@@ -178,6 +178,71 @@ class ClickHousePDFStorage:
         except Exception as e:
             logger.error(f"更新chunks统计失败: {e}")
     
+    async def get_processed_documents(self, stock_codes: Optional[List[str]] = None) -> set:
+        """获取已处理的文档集合"""
+        try:
+            conditions = []
+            params = {}
+
+            if stock_codes:
+                placeholders = ', '.join([f"'{code}'" for code in stock_codes])
+                conditions.append(f"stock_code IN ({placeholders})")
+
+            conditions.append("processing_status = 'completed'")
+
+            where_clause = " AND ".join(conditions) if conditions else "1=1"
+
+            query_sql = f"""
+            SELECT file_path
+            FROM hkex_analysis.pdf_documents
+            WHERE {where_clause}
+            """
+
+            result = await self.ch_tool.execute_query(query_sql, params)
+
+            if result.success and result.data:
+                return {row['file_path'] for row in result.data}
+            else:
+                logger.warning(f"查询已处理文档失败: {result.error}")
+                return set()
+
+        except Exception as e:
+            logger.error(f"获取已处理文档异常: {e}")
+            return set()
+
+    async def get_failed_documents(self, stock_codes: Optional[List[str]] = None) -> List[Dict[str, Any]]:
+        """获取处理失败的文档"""
+        try:
+            conditions = []
+            params = {}
+
+            if stock_codes:
+                placeholders = ', '.join([f"'{code}'" for code in stock_codes])
+                conditions.append(f"stock_code IN ({placeholders})")
+
+            conditions.append("processing_status = 'failed'")
+
+            where_clause = " AND ".join(conditions) if conditions else "1=1"
+
+            query_sql = f"""
+            SELECT doc_id, file_path, file_name, stock_code, updated_at
+            FROM hkex_analysis.pdf_documents
+            WHERE {where_clause}
+            ORDER BY updated_at DESC
+            """
+
+            result = await self.ch_tool.execute_query(query_sql, params)
+
+            if result.success and result.data:
+                return result.data
+            else:
+                logger.warning(f"查询失败文档失败: {result.error}")
+                return []
+
+        except Exception as e:
+            logger.error(f"获取失败文档异常: {e}")
+            return []
+
     async def update_vector_status(self, chunk_id: str, vector_id: str, status: str = 'completed'):
         """更新chunk的向量化状态"""
         try:

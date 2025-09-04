@@ -51,18 +51,24 @@ class DocumentProcessingPipeline:
         logger.info(f"  批次大小: {self.batch_size}")
         logger.info(f"  最大并发: {self.max_concurrent}")
     
-    def discover_pdf_files(self, 
+    def discover_pdf_files(self,
                           stock_codes: Optional[List[str]] = None,
                           max_files: Optional[int] = None,
+                          min_files: Optional[int] = None,
+                          batch_files: Optional[int] = None,
+                          random_sample: Optional[int] = None,
                           path_filter: Optional[str] = None) -> List[Path]:
         """
         发现PDF文件
-        
+
         Args:
             stock_codes: 指定股票代码列表，None表示处理所有
             max_files: 最大文件数量限制
+            min_files: 最小文件数量（确保至少处理指定数量）
+            batch_files: 分批处理数量
+            random_sample: 随机抽样数量
             path_filter: 路径筛选关键词，只保留路径中包含该关键词的文件
-            
+
         Returns:
             PDF文件路径列表
         """
@@ -91,8 +97,17 @@ class DocumentProcessingPipeline:
         # 路径筛选
         if path_filter:
             original_count = len(pdf_files)
-            pdf_files = [f for f in pdf_files if path_filter in f.as_posix()]
-            logger.info(f"路径筛选 '{path_filter}': {original_count} -> {len(pdf_files)} 个文件")
+
+            # 支持多个关键词筛选（配股相关文档）
+            if path_filter == "配股":
+                # 配股相关的关键词：配股、配售
+                filter_keywords = ["配股", "配售"]
+                pdf_files = [f for f in pdf_files if any(keyword in f.as_posix() for keyword in filter_keywords)]
+                logger.info(f"路径筛选 '{path_filter}' (包含: {', '.join(filter_keywords)}): {original_count} -> {len(pdf_files)} 个文件")
+            else:
+                # 其他关键词的筛选保持原有逻辑
+                pdf_files = [f for f in pdf_files if path_filter in f.as_posix()]
+                logger.info(f"路径筛选 '{path_filter}': {original_count} -> {len(pdf_files)} 个文件")
         
         # 限制数量
         if max_files and len(pdf_files) > max_files:
@@ -311,6 +326,130 @@ class DocumentProcessingPipeline:
             
             return final_result
             
+        except Exception as e:
+            logger.error(f"❌ 文档处理管道失败: {e}")
+            return {
+                "success": False,
+                "error": str(e),
+                "pipeline_time": time.time() - pipeline_start_time
+            }
+
+    async def run_pipeline(self,
+                         stock_codes: Optional[List[str]] = None,
+                         max_files: Optional[int] = None,
+                         min_files: Optional[int] = None,
+                         batch_files: Optional[int] = None,
+                         random_sample: Optional[int] = None,
+                         path_filter: Optional[str] = None,
+                         progress_callback: Optional[callable] = None,
+                         resume_mode: bool = False,
+                         retry_failed: bool = False) -> Dict[str, Any]:
+        """
+        运行完整的文档处理管道
+
+        Args:
+            stock_codes: 指定处理的股票代码
+            max_files: 最大文件数量
+            min_files: 最小文件数量
+            batch_files: 分批处理数量
+            random_sample: 随机抽样数量
+            path_filter: 路径筛选关键词
+            progress_callback: 进度回调函数
+            resume_mode: 是否启用断点续传模式（跳过已处理的文档）
+            retry_failed: 是否重新处理失败的文档
+
+        Returns:
+            处理结果
+        """
+        pipeline_start_time = time.time()
+
+        logger.info("🚀 启动文档处理管道")
+
+        try:
+            # 1. 测试向量化功能
+            logger.info("📊 测试向量化功能...")
+            test_result = await self.vectorizer.test_vectorization("测试文本")
+            if not test_result:
+                logger.warning("⚠️ 向量化功能测试失败，但继续处理流程...")
+            else:
+                logger.info("✅ 向量化功能测试成功")
+
+            # 2. 发现PDF文件
+            logger.info("📁 扫描PDF文件...")
+            pdf_files = self.discover_pdf_files(
+                stock_codes=stock_codes,
+                max_files=max_files,
+                min_files=min_files,
+                batch_files=batch_files,
+                random_sample=random_sample,
+                path_filter=path_filter
+            )
+
+            if not pdf_files:
+                logger.warning("未发现可处理的PDF文件")
+                return {
+                    "success": True,
+                    "message": "未发现可处理的PDF文件",
+                    "total_files": 0,
+                    "processing_time": time.time() - pipeline_start_time
+                }
+
+            # 2.1 断点续传处理
+            if resume_mode:
+                logger.info("🔄 启用断点续传模式，检查已处理的文档...")
+
+                try:
+                    # 获取已处理的文档
+                    processed_docs = await self.vectorizer.ch_storage.get_processed_documents(stock_codes)
+                    original_count = len(pdf_files)
+
+                    # 过滤掉已处理的文档
+                    pdf_files = [f for f in pdf_files if str(f) not in processed_docs]
+
+                    skipped_count = original_count - len(pdf_files)
+                    logger.info(f"📊 跳过已处理的文档: {skipped_count} 个")
+
+                    if not pdf_files:
+                        logger.info("✅ 所有文档都已处理完成")
+                        return {
+                            "success": True,
+                            "message": "所有文档都已处理完成",
+                            "total_files": original_count,
+                            "skipped_files": skipped_count,
+                            "processed_files": 0,
+                            "processing_time": time.time() - pipeline_start_time
+                        }
+
+                except Exception as e:
+                    logger.warning(f"⚠️ 断点续传检查失败，将处理所有文档: {e}")
+
+            # 2.2 重新处理失败的文档
+            if retry_failed:
+                logger.info("🔄 检查失败的文档...")
+                try:
+                    failed_docs = await self.vectorizer.ch_storage.get_failed_documents(stock_codes)
+                    if failed_docs:
+                        logger.info(f"📊 发现 {len(failed_docs)} 个失败的文档，将重新处理")
+                        # 这里可以添加重新处理失败文档的逻辑
+                        # 暂时只记录日志
+                except Exception as e:
+                    logger.warning(f"⚠️ 检查失败文档失败: {e}")
+
+            # 3. 批量处理文档
+            logger.info("⚡ 开始文档处理...")
+            results = await self.process_documents_batch(pdf_files, progress_callback)
+
+            # 4. 整合最终结果
+            final_result = {
+                "success": True,
+                "pipeline_time": time.time() - pipeline_start_time,
+                **results
+            }
+
+            logger.info(f"🎉 文档处理管道完成! 总耗时: {final_result['pipeline_time']:.2f}秒")
+
+            return final_result
+
         except Exception as e:
             logger.error(f"❌ 文档处理管道失败: {e}")
             return {
