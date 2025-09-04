@@ -37,6 +37,7 @@ async def main():
     parser.add_argument('--max-concurrent', type=int, default=10, help='最大并发数')
     parser.add_argument('--test-mode', action='store_true', help='测试模式（处理少量文件）')
     parser.add_argument('--rights-issue-only', action='store_true', help='只处理路径中包含"供股"的PDF文件')
+    parser.add_argument('--placement-only', action='store_true', help='只处理路径中包含"配股"的PDF文件')
     
     args = parser.parse_args()
     
@@ -60,6 +61,9 @@ async def main():
     if args.rights_issue_only:
         logger.info("🔍 只处理供股相关PDF文件")
     
+    if args.placement_only:
+        logger.info("🔍 只处理配股相关PDF文件")
+    
     try:
         # 创建处理管道
         pipeline = DocumentProcessingPipeline(
@@ -71,8 +75,13 @@ async def main():
         # 创建进度回调
         progress_callback = create_progress_logger()
         
-        # 运行管道
-        path_filter = "供股" if args.rights_issue_only else None
+        # 运行管道 - 确定过滤方式
+        if args.rights_issue_only:
+            path_filter = "供股"
+        elif args.placement_only:
+            path_filter = "配股"
+        else:
+            path_filter = None
         result = await pipeline.run_pipeline(
             stock_codes=args.stock_codes,
             max_files=args.max_files,
