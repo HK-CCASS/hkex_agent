@@ -8,8 +8,7 @@
 - BasicInfoExtractor: 供股基础信息字段提取器（21个字段，rights_issue表）
 
 配股专业字段组：
-- PlacementStructureExtractor: 配股结构字段提取器（12个字段）
-- PlacementFinancialDataExtractor: 配股财务数据字段提取器（4个字段）
+- PlacementStructureFinancialExtractor: 配股结构与财务数据合并提取器（15个字段）
 - PlacementFundUsageExtractor: 配股资金用途字段提取器（1个字段）
 - PlacementShareholderStructureExtractor: 配股股东结构字段提取器（2个字段）
 - PlacementTimelineExtractor: 配股时间节点字段提取器（6个字段）
@@ -33,8 +32,7 @@
 
 # 导入配股专门提取器
 from .placement_basic_info_extractor import PlacementBasicInfoExtractor
-from .placement_structure_extractor import PlacementStructureExtractor
-from .placement_financial_data_extractor import PlacementFinancialDataExtractor
+from .placement_structure_financial_extractor import PlacementStructureFinancialExtractor
 from .placement_fund_usage_extractor import PlacementFundUsageExtractor
 from .placement_shareholder_structure_extractor import PlacementShareholderStructureExtractor
 from .placement_timeline_extractor import PlacementTimelineExtractor
@@ -55,8 +53,7 @@ from .underwriting_extractor import UnderwritingExtractor
 __all__ = [
     # 配股提取器
     'PlacementBasicInfoExtractor',           # 配股基础信息 (15字段, placement表)
-    'PlacementStructureExtractor',           # 配股结构 (12字段)
-    'PlacementFinancialDataExtractor',       # 配股财务数据 (4字段)
+    'PlacementStructureFinancialExtractor',  # 配股结构与财务数据 (15字段)
     'PlacementFundUsageExtractor',           # 配股资金用途 (1字段)
     'PlacementShareholderStructureExtractor', # 配股股东结构 (2字段)
     'PlacementTimelineExtractor',            # 配股时间节点 (6字段)
@@ -78,8 +75,7 @@ __all__ = [
 EXTRACTOR_CLASSES = {
     # 配股提取器映射
     'placement_basic_info': PlacementBasicInfoExtractor,
-    'placement_structure': PlacementStructureExtractor,
-    'placement_financial_data': PlacementFinancialDataExtractor,
+    'placement_structure_financial': PlacementStructureFinancialExtractor,
     'placement_fund_usage': PlacementFundUsageExtractor,
     'placement_shareholder_structure': PlacementShareholderStructureExtractor,
     'placement_timeline': PlacementTimelineExtractor,

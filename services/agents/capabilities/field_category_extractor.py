@@ -157,13 +157,15 @@ class BaseFieldExtractor(ABC):
 
                 # 根据提取器类型动态选择文档类型
                 if "配股" in self.extractor_name or "placement" in self.extractor_name.lower():
-                    doc_types = ["配股"]  # 配股相关文档
+                    # 配股相关文档：使用ClickHouse中实际存在的文档类型
+                    doc_types = ["公告及通告", "配售", "供股", "月報表", "通函"]
                 elif "供股" in self.extractor_name or "rights" in self.extractor_name.lower():
-                    doc_types = ["供股"]  # 供股相关文档
+                    # 供股相关文档：使用ClickHouse中实际存在的文档类型
+                    doc_types = ["公告及通告", "供股", "月報表", "通函"]
                 else:
-                    # 默认使用配股文档（兼容性考虑）
-                    doc_types = ["配股"]
-                    logger.info(f"{self.extractor_name}未识别类型，默认使用配股文档")
+                    # 默认使用通用的文档类型（兼容性考虑）
+                    doc_types = ["公告及通告", "月報表", "通函"]
+                    logger.info(f"{self.extractor_name}未识别类型，默认使用通用文档类型")
 
                 results = await self.multipath_search.multipath_search(query=search_query, stock_code=stock_code,
                     document_types=doc_types,  # 动态选择文档类型
@@ -261,6 +263,15 @@ class BaseFieldExtractor(ABC):
 
         for line in lines:
             line = line.strip()
+
+            # 处理编号格式：1. 字段名：值
+            if line and (line[0].isdigit() or line.startswith('(')):
+                # 移除编号部分
+                if '. ' in line:
+                    line = line.split('. ', 1)[1]
+                elif ') ' in line:
+                    line = line.split(') ', 1)[1]
+
             if '：' in line:
                 # 中文冒号分割
                 field_name, field_value = line.split('：', 1)
@@ -421,8 +432,7 @@ class FieldCategoryExtractor:
         extractor_configs = [
             # 配股提取器配置
             ('placement_basic_info', 'PlacementBasicInfoExtractor', 15),
-            ('placement_structure', 'PlacementStructureExtractor', 12),
-            ('placement_financial_data', 'PlacementFinancialDataExtractor', 4),
+            ('placement_structure_financial', 'PlacementStructureFinancialExtractor', 15),
             ('placement_fund_usage', 'PlacementFundUsageExtractor', 6),
             ('placement_shareholder_structure', 'PlacementShareholderStructureExtractor', 2),
             ('placement_timeline', 'PlacementTimelineExtractor', 6),
@@ -602,7 +612,7 @@ class FieldCategoryExtractor:
         # 根据类型选择对应的专业组
         if extractor_type == 'placement':
             # 配股专业组
-            first_batch_groups = ['placement_structure', 'placement_financial_data', 'placement_fund_usage',
+            first_batch_groups = ['placement_structure_financial', 'placement_fund_usage',
                                   'placement_shareholder_structure', 'placement_timeline', 'placement_underwriting']
 
             # 配股的第二批（结果类，需要特殊处理）
@@ -637,7 +647,7 @@ class FieldCategoryExtractor:
             else:
                 results[group_name] = result
                 # 保存结构数据用于后续计算
-                if extractor_type == 'placement' and group_name == 'placement_structure' and result.success:
+                if extractor_type == 'placement' and group_name == 'placement_structure_financial' and result.success:
                     structure_data = result.extracted_fields
                 elif extractor_type == 'rights_issue' and group_name == 'stock_structure' and result.success:
                     structure_data = result.extracted_fields
@@ -712,7 +722,7 @@ class FieldCategoryExtractor:
                 # 为结果提取器传递完整上下文用于计算
                 if group_name in ['rights_issue_result', 'placement_result']:
                     # 构建包含基础信息和股本结构的完整上下文
-                    structure_key = 'placement_structure' if 'placement' in group_name else 'stock_structure'
+                    structure_key = 'placement_structure_financial' if 'placement' in group_name else 'stock_structure'
                     full_context = {
                         'basic_info': {k: v for k, v in basic_context.items() if k not in [structure_key]},
                         structure_key: basic_context.get(structure_key, {})}

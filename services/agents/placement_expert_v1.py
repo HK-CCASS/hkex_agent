@@ -149,25 +149,9 @@ class PlacementExpertV1(BaseExpertAgent):
     @property
     def capabilities(self) -> list:
         """返回agent能力列表"""
-        return [AgentCapability(name="placement_analysis", description="配股分析：分析企业配股行动的结构、条件和影响",
+        return [AgentCapability(name="placement_analysis_v1", description="配股分析：分析企业配股行动的结构、条件和影响",
                                 input_types=["stock_code", "corporate_action", "text"],
-                                output_types=["analysis_report", "structured_data"]),
-                AgentCapability(name="placement_financial_impact",
-                                description="配股财务影响评估：评估配股对公司财务结构和投资者的影响",
-                                input_types=["financial_data", "corporate_action"],
-                                output_types=["financial_analysis", "impact_assessment"]),
-                AgentCapability(name="placement_investment_advice",
-                                description="配股投资建议：基于配股分析提供专业投资建议",
-                                input_types=["analysis_report", "market_data"],
-                                output_types=["recommendation", "investment_advice"]),
-                AgentCapability(name="placement_risk_assessment",
-                                description="配股风险评估：识别和评估配股相关的投资风险",
-                                input_types=["corporate_action", "market_data"],
-                                output_types=["risk_assessment", "risk_report"]),
-                AgentCapability(name="placement_market_impact",
-                                description="配股市场影响分析：分析配股对股价和市场的短中长期影响",
-                                input_types=["market_data", "corporate_action"],
-                                output_types=["market_analysis", "price_impact"])]
+                                output_types=["analysis_report", "structured_data"])]
 
     @property
     def system_prompt(self) -> str:
@@ -181,7 +165,7 @@ class PlacementExpertV1(BaseExpertAgent):
 
             if "配股" in task.title or "placement" in task.description:
                 input_data = task.input_data or {}
-                return await self.analyze_placement_v1(stock_code=input_data.get("stock_code"),
+                return await self.placement_analysis_v1(stock_code=input_data.get("stock_code"),
                                                        company_name=input_data.get("company_name"),
                                                        announcement_date=input_data.get("announcement_date"))
             else:
@@ -191,7 +175,7 @@ class PlacementExpertV1(BaseExpertAgent):
             logger.error(f"配股分析任务处理失败: {e}")
             return {"error": f"任务处理失败: {str(e)}"}
 
-    async def analyze_placement_v1(self, stock_code: str, company_name: str = None, announcement_date: str = None) -> \
+    async def placement_analysis_v1(self, stock_code: str, company_name: str = None, announcement_date: str = None) -> \
             Dict[str, Any]:
         """
         配股分析主方法 V1 - 基于8个专门提取器
@@ -284,19 +268,19 @@ class PlacementExpertV1(BaseExpertAgent):
         """组织提取的数据为结构化格式"""
         try:
             # 定义字段分组映射
-            field_groups = {"基础信息": ["股票代码", "公司名称", "公告日期", "配股价（港币）", "配股价溢价(折让)",
-                                         "新股比例", "现价（港币）", "现价溢价(折让)",
-                                         "配售代理", "授权方式", "配售方式", "完成配售日期",
-                                         "状态"],
-                            "配股结构": ["配售股份数", "配售前已发行股本", "配售后已发行股本", "占现有股本比例",
-                                         "占扩大后股本比例", "每股面值", "募资总额", "募资净额", "每股净配售价",
-                                         "配售佣金率", "协议日收市价", "前5日均价", "相对5日均价折让"],
-                            "财务数据": ["每股净配售价", "相对5日均价折让", "公共持股比例（前）", "公共持股比例（后）"],
-                            "资金用途": ["募集资金用途原文"], "股东结构": ["主要股东结构（前）", "主要股东结构（后）"],
-                            "时间节点": ["配售协议日期", "完成最迟日期", "是否需上市批准", "终止条款原文", "承配人数",
-                                         "承配人性质"],
-                            "配股结果": ["必要批文是否获批", "承销商", "承销类型", "其他费用"],
-                            "承销信息": ["授权方式", "配售方式", "风险提示"]}
+            field_groups = {
+                "基础信息": ["股票代码", "公司名称", "公告日期", "配股价（港币）", "配股价溢价(折让)", "新股比例",
+                             "现价（港币）", "现价溢价(折让)", "配售代理", "授权方式", "配售方式", "完成配售日期",
+                             "状态"],
+                "配股结构与财务数据": ["配售股份数", "配售前已发行股本", "配售后已发行股本", "占现有股本比例", "占扩大后股本比例",
+                                       "每股面值", "募资总额", "募资净额", "每股净配售价", "配售佣金率", "协议日收市价",
+                                       "前5日均价", "相对5日均价折让", "公共持股比例（前）", "公共持股比例（后）"],
+                "资金用途": ["募集资金用途原文"],
+                "股东结构": ["主要股东结构（前）", "主要股东结构（后）"],
+                "时间节点": ["配售协议日期", "完成最迟日期", "是否需上市批准", "终止条款原文", "承配人数",
+                             "承配人性质"],
+                "配股结果": ["必要批文是否获批", "承销商", "承销类型", "其他费用"],
+                "承销信息": ["授权方式", "配售方式", "风险提示"]}
 
             # 分离基础信息和专业字段
             basic_info = {}
@@ -597,10 +581,10 @@ class PlacementExpertV1(BaseExpertAgent):
             # 添加性能指标
             markdown_content += f"""## 📈 提取性能
 
-- **总字段数**: {performance_metrics.get('total_fields', 'N/A')}
-- **成功提取**: {performance_metrics.get('successful_fields', 'N/A')}
-- **完整率**: {performance_metrics.get('completeness_rate', 0):.1%}
-- **提取器数量**: 8个专门提取器
+            - **总字段数**: {performance_metrics.get('total_fields', 'N/A')}
+            - **成功提取**: {performance_metrics.get('successful_fields', 'N/A')}
+            - **完整率**: {performance_metrics.get('completeness_rate', 0):.1%}
+            - **提取器数量**: 8个专门提取器
 
 """
 
