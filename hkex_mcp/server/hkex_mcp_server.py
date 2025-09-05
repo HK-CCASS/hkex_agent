@@ -32,9 +32,10 @@ logger = logging.getLogger(__name__)
 class HKEXMCPServer:
     """
     HKEX Agent MCP服务器
-    
+
     提供港交所智能分析代理的MCP服务，支持：
     - Rights Issue Expert V2分析工具
+    - Placement Expert V1分析工具
     - HTTP和Stdio传输模式
     - 缓存、监控、错误处理中间件
     - 工具动态注册和管理
@@ -342,13 +343,21 @@ class HKEXMCPServer:
         """注册所有可用工具"""
         try:
             from ..tools.rights_issue_tools import RightsIssueTools
+            from ..tools.placement_expert_tools import PlacementExpertTools
 
             # 初始化Rights Issue工具
             rights_issue_tools = RightsIssueTools()
             await rights_issue_tools.initialize()
 
-            # 注册工具到注册表
+            # 注册Rights Issue工具到注册表
             rights_issue_tools.register_tools(self.tool_registry)
+
+            # 初始化Placement Expert工具
+            placement_expert_tools = PlacementExpertTools()
+            await placement_expert_tools.initialize()
+
+            # 注册Placement Expert工具到注册表
+            placement_expert_tools.register_tools(self.tool_registry)
 
             # 更新监控指标
             if self.metrics_middleware:
