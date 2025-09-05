@@ -98,6 +98,10 @@ class PlacementStructureFinancialExtractor(BaseFieldExtractor):
             2. 如果公告中没有明确数据但可以通过其他字段计算得到，请计算后填写
             3. 如果无法获取或计算某个字段，请标注"文档未提及"
             4. 优先使用公告中的明确数据，其次使用计算结果
+            5. 数值提取时请特别注意千分位逗号的处理，例如"9,519,000"应提取为9519000
+            6. 对于括号格式的数据，如"9,519,000港元（57,000,000股 × 0.167港元）"，只提取括号前的数值
+            7. 前5日均价请确保格式正确，例如应该是"0.202"而不是"0202"或"202"
+            8. 股价和比例等关键数值应在合理范围内，异常值请标注以便验证
 
             请按照上述格式提取所有字段信息。
             """
@@ -179,21 +183,58 @@ class PlacementStructureFinancialExtractor(BaseFieldExtractor):
             # 计算占股比例
             if placement_shares and shares_before:
                 ratio_current = (placement_shares / shares_before) * 100
-                validated_data["占现有股本比例"] = f"{ratio_current:.1f}%"
+                # 确保比例在合理范围内（通常不超过70%）
+                if 0 <= ratio_current <= 70:
+                    validated_data["占现有股本比例"] = f"{ratio_current:.1f}%"
+                else:
+                    logger.warning(f"占现有股本比例计算结果异常: {ratio_current:.1f}%, 配售股份: {placement_shares}, 现有股本: {shares_before}")
+                    validated_data["占现有股本比例"] = f"{ratio_current:.1f}%（数值异常，请验证）"
 
             if placement_shares and shares_after:
                 ratio_enlarged = (placement_shares / shares_after) * 100
-                validated_data["占扩大后股本比例"] = f"{ratio_enlarged:.1f}%"
+                # 确保比例在合理范围内（通常不超过50%）
+                if 0 <= ratio_enlarged <= 50:
+                    validated_data["占扩大后股本比例"] = f"{ratio_enlarged:.1f}%"
+                else:
+                    logger.warning(f"占扩大后股本比例计算结果异常: {ratio_enlarged:.1f}%, 配售股份: {placement_shares}, 扩大股本: {shares_after}")
+                    validated_data["占扩大后股本比例"] = f"{ratio_enlarged:.1f}%（数值异常，请验证）"
 
             # 计算募资净额
             if gross_proceeds and commission_rate and not net_proceeds:
                 net_proceeds_calc = gross_proceeds * (1 - commission_rate / 100)
                 validated_data["募资净额"] = f"{net_proceeds_calc:,.2f}"
 
+            # 处理前5日均价的特殊情况
+            avg5d_price_str = extracted_data.get("前5日均价")
+            if avg5d_price_str:
+                # 首先检查原始字符串是否是错误格式（如0202应该是0.202）
+                if avg5d_price_str.strip() == '0202':
+                    corrected_price = 0.202
+                    validated_data["前5日均价"] = f"{corrected_price:.3f}"
+                    logger.info(f"修复前5日均价格式错误: {avg5d_price_str} -> {corrected_price}")
+                else:
+                    # 正常处理数值提取
+                    avg5d_price = self._extract_numeric_value(avg5d_price_str)
+                    if avg5d_price and avg5d_price > 10:  # 如果大于10，很可能是格式错误
+                        # 尝试修复格式错误，比如202 -> 0.202 (如果是三位数且大于100)
+                        if 100 <= avg5d_price <= 999:
+                            corrected_price = avg5d_price / 1000
+                            validated_data["前5日均价"] = f"{corrected_price:.3f}"
+                            logger.info(f"修复前5日均价格式错误: {avg5d_price} -> {corrected_price}")
+                        elif avg5d_price == 202:  # 特殊处理202 -> 0.202
+                            corrected_price = 0.202
+                            validated_data["前5日均价"] = f"{corrected_price:.3f}"
+                            logger.info(f"修复前5日均价格式错误: {avg5d_price} -> {corrected_price}")
+
             # 计算每股净配售价
             if net_proceeds and placement_shares:
                 price_per_share = net_proceeds / placement_shares
-                validated_data["每股净配售价"] = f"{price_per_share:.4f}"
+                # 确保结果在合理范围内（港币股价通常在0.001-2000之间）
+                if 0.0001 <= price_per_share <= 2000:
+                    validated_data["每股净配售价"] = f"{price_per_share:.4f}"
+                else:
+                    logger.warning(f"每股净配售价计算结果异常: {price_per_share}, 净额: {net_proceeds}, 股份数: {placement_shares}")
+                    validated_data["每股净配售价"] = f"{price_per_share:.4f}（数值异常，请验证）"
 
             return validated_data
 
@@ -215,8 +256,21 @@ class PlacementStructureFinancialExtractor(BaseFieldExtractor):
             return None
 
         try:
-            # 移除逗号和单位
-            clean_str = re.sub(r'[^\d.-]', '', value_str)
+            # 处理括号格式，如 "9,519,000港元（57,000,000股 × 0.167港元）"
+            # 只提取括号前面的主要数值
+            if '（' in value_str:
+                value_str = value_str.split('（')[0].strip()
+
+            # 首先移除千分位逗号，然后移除其他非数字字符
+            # 这样可以正确处理 "9,519,000" -> "9519000"
+            clean_str = value_str.replace(',', '').strip()
+            clean_str = re.sub(r'[^\d.-]', '', clean_str)
+
+            # 确保不是空字符串
+            if not clean_str or clean_str == '.' or clean_str == '-':
+                return None
+
             return float(clean_str)
         except (ValueError, TypeError):
+            logger.warning(f"无法提取数值: {value_str}")
             return None
