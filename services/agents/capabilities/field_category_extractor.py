@@ -157,10 +157,10 @@ class BaseFieldExtractor(ABC):
 
                 # 根据提取器类型动态选择文档类型
                 if "配股" in self.extractor_name or "placement" in self.extractor_name.lower():
-                    # 配股相关文档：使用ClickHouse中实际存在的文档类型
-                    doc_types = ["公告及通告", "配售", "供股", "月報表", "通函"]
+                    # 配股相关文档：只搜索配股相关的文档类型
+                    doc_types = ["公告及通告", "配售", "月報表", "通函"]
                 elif "供股" in self.extractor_name or "rights" in self.extractor_name.lower():
-                    # 供股相关文档：使用ClickHouse中实际存在的文档类型
+                    # 供股相关文档：只搜索供股相关的文档类型
                     doc_types = ["公告及通告", "供股", "月報表", "通函"]
                 else:
                     # 默认使用通用的文档类型（兼容性考虑）

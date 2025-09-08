@@ -59,7 +59,7 @@ class Settings(BaseSettings):
     """
     
     # SiliconFlow API 配置 - LLM和嵌入模型服务
-    siliconflow_api_key: str = "sk-lrancbwvohhxojnrgicnosvaaftbuhpkqffztqouigpftefr"
+    siliconflow_api_key: str = "sk-fxokmtmmiopvgzzpqixdlqbtqkrvpqfkocyqdlwcjadiipup"
     siliconflow_api_base: str = "https://api.siliconflow.cn/v1"
     siliconflow_embedding_model: str = "Qwen/Qwen3-Embedding-8B"
     siliconflow_chat_model: str = "deepseek-ai/DeepSeek-V3"
