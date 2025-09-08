@@ -43,8 +43,12 @@ class DataLoadingPipeline:
         Returns:
             文件存在状态字典
         """
-        csv_files = {'rights_issue': self.csv_directory / '供股.csv', 'placement': self.csv_directory / '配股.csv',
-            'consolidation': self.csv_directory / '合股.csv'}
+        csv_files = {
+            'rights_issue': self.csv_directory / '供股.csv', 
+            'placement': self.csv_directory / '配股.csv',
+            'consolidation': self.csv_directory / '合股.csv',
+            'stock_split': self.csv_directory / '拆股.csv'
+        }
 
         file_status = {}
 
@@ -83,15 +87,22 @@ class DataLoadingPipeline:
             total_records = sum(len(records) for records in events_data.values())
             parsing_time = time.time() - start_time
 
-            result = {"success": True, "events_data": events_data, "total_records": total_records,
+            result = {
+                "success": True, 
+                "events_data": events_data, 
+                "total_records": total_records,
                 "rights_issue_count": len(events_data.get('rights_issue', [])),
                 "placement_count": len(events_data.get('placement', [])),
-                "consolidation_count": len(events_data.get('consolidation', [])), "parsing_time": parsing_time}
+                "consolidation_count": len(events_data.get('consolidation', [])), 
+                "stock_split_count": len(events_data.get('stock_split', [])),
+                "parsing_time": parsing_time
+            }
 
             logger.info(f"✅ CSV数据解析完成:")
             logger.info(f"  供股记录: {result['rights_issue_count']}")
             logger.info(f"  配股记录: {result['placement_count']}")
             logger.info(f"  合股记录: {result['consolidation_count']}")
+            logger.info(f"  拆股记录: {result['stock_split_count']}")
             logger.info(f"  总记录数: {result['total_records']}")
             logger.info(f"  解析耗时: {result['parsing_time']:.2f}秒")
 
@@ -214,7 +225,7 @@ class DataLoadingPipeline:
             logger.info("📈 获取数据摘要...")
 
             # 获取各表记录数
-            tables = ["rights_issue", "placement", "consolidation"]
+            tables = ["rights_issue", "placement", "consolidation", "stock_split"]
             counts = {}
 
             for table in tables:
@@ -230,6 +241,7 @@ class DataLoadingPipeline:
             logger.info(f"  供股记录: {counts.get('rights_issue', 0)}")
             logger.info(f"  配股记录: {counts.get('placement', 0)}")
             logger.info(f"  合股记录: {counts.get('consolidation', 0)}")
+            logger.info(f"  拆股记录: {counts.get('stock_split', 0)}")
             logger.info(f"  总记录数: {total_records}")
 
             return summary

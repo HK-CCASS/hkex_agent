@@ -40,7 +40,7 @@ from typing import List, Dict, Any, Optional
 import httpx
 
 from config.settings import settings
-from .csv_parser import RightsIssueRecord, PlacementRecord, ConsolidationRecord
+from .csv_parser import RightsIssueRecord, PlacementRecord, ConsolidationRecord, StockSplitRecord
 
 logger = logging.getLogger(__name__)
 
@@ -591,6 +591,93 @@ class ClickHouseLoader:
             logger.error(f"❌ 加载合股记录失败: {e}")
             return False
 
+    async def load_stock_split_records(self, records: List[StockSplitRecord]) -> bool:
+        """
+        加载拆股记录到ClickHouse
+        
+        Args:
+            records: 拆股记录列表
+            
+        Returns:
+            是否成功
+        """
+        try:
+            if not records:
+                logger.info("没有拆股记录需要加载")
+                return True
+
+            logger.info(f"开始加载 {len(records)} 条拆股记录")
+
+            # 先检查现有数据，避免重复插入
+            existing_stocks = set()
+            check_query = "SELECT DISTINCT stock_code FROM hkex_analysis.stock_split"
+            response = await self.client.post(self.base_url, data=check_query, params={'user': self.user, 'password': self.password})
+            if response.status_code == 200 and response.text.strip():
+                existing_stocks = set(response.text.strip().split('\n'))
+                logger.info(f"检测到现有拆股记录: {len(existing_stocks)}个")
+
+            # 过滤掉已存在的记录
+            new_records = []
+            skipped_count = 0
+            for record in records:
+                if record.stock_code not in existing_stocks:
+                    new_records.append(record)
+                else:
+                    skipped_count += 1
+                    logger.debug(f"跳过已存在的股票: {record.stock_code}")
+
+            if skipped_count > 0:
+                logger.info(f"跳过 {skipped_count} 条已存在的记录")
+
+            if not new_records:
+                logger.info("所有记录都已存在，无需插入")
+                return True
+
+            logger.info(f"实际需要插入 {len(new_records)} 条新记录")
+
+            # 分批插入，每批20条
+            batch_size = 20
+            total_inserted = 0
+
+            for i in range(0, len(new_records), batch_size):
+                batch = new_records[i:i + batch_size]
+
+                # 构建插入语句
+                values = []
+                for record in batch:
+                    value_parts = [
+                        self.format_string(record.stock_code),
+                        self.format_string(record.company_name),
+                        self.format_date(record.announcement_date),
+                        self.format_string(record.temporary_counter),
+                        self.format_string(record.split_ratio),
+                        self.format_date(record.effective_date),
+                        self.format_string(record.other_corporate_actions),
+                        self.format_string(record.status)
+                    ]
+                    values.append(f"({', '.join(value_parts)})")
+
+                # 构建完整的INSERT语句
+                insert_query = f"""
+                INSERT INTO hkex_analysis.stock_split (
+                    stock_code, company_name, announcement_date,
+                    temporary_counter, split_ratio, effective_date,
+                    other_corporate_actions, status
+                ) VALUES {', '.join(values)}
+                """
+
+                # 执行插入
+                await self.execute_query(insert_query)
+                total_inserted += len(batch)
+                logger.info(f"✅ 已插入拆股记录: {total_inserted}/{len(new_records)}")
+
+            logger.info(f"✅ 成功加载 {total_inserted} 条拆股记录")
+            return True
+
+        except Exception as e:
+            logger.error(f"❌ 加载拆股记录失败: {e}")
+            return False
+
     async def get_table_count(self, table_name: str) -> int:
         """
         异步获取指定表的记录总数
@@ -645,8 +732,17 @@ class ClickHouseLoader:
         """
         start_time = time.time()
 
-        results = {"success": True, "tables_loaded": 0, "total_records": 0, "rights_issue_count": 0,
-            "placement_count": 0, "consolidation_count": 0, "errors": [], "loading_time": 0}
+        results = {
+            "success": True, 
+            "tables_loaded": 0, 
+            "total_records": 0, 
+            "rights_issue_count": 0,
+            "placement_count": 0, 
+            "consolidation_count": 0, 
+            "stock_split_count": 0,
+            "errors": [], 
+            "loading_time": 0
+        }
 
         try:
             logger.info("🚀 开始加载事件数据到ClickHouse")
@@ -658,7 +754,7 @@ class ClickHouseLoader:
                 return results
 
             # 获取加载前的记录数
-            tables = ["rights_issue", "placement", "consolidation"]
+            tables = ["rights_issue", "placement", "consolidation", "stock_split"]
             initial_counts = {}
 
             for table in tables:
@@ -698,9 +794,19 @@ class ClickHouseLoader:
                 else:
                     results["errors"].append("合股数据加载失败")
 
+            # 加载拆股数据
+            if events_data.get('stock_split'):
+                success = await self.load_stock_split_records(events_data['stock_split'])
+                if success:
+                    results["tables_loaded"] += 1
+                    results["stock_split_count"] = len(events_data['stock_split'])
+                else:
+                    results["errors"].append("拆股数据加载失败")
+
             # 统计总记录数
             results["total_records"] = (
-                    results["rights_issue_count"] + results["placement_count"] + results["consolidation_count"])
+                    results["rights_issue_count"] + results["placement_count"] + 
+                    results["consolidation_count"] + results["stock_split_count"])
 
             # 获取加载后的记录数
             final_counts = {}

@@ -26,6 +26,7 @@ import uvicorn
 from hkex_mcp.tools.rights_issue_tools import RightsIssueTools
 from hkex_mcp.tools.placement_expert_tools import PlacementExpertTools
 from hkex_mcp.tools.consolidation_expert_tools import consolidation_tools
+from hkex_mcp.tools.stock_split_expert_tools import stock_split_tools
 
 # 设置日志
 logging.basicConfig(
@@ -288,6 +289,81 @@ async def analyze_consolidation(
             "message": f"❌ 股票 {stock_code} 分析失败: {str(e)}"
         }
 
+# 工具4: 拆股分析工具
+@router.post("/analyze-stock-split", operation_id="analyze_stock_split")
+async def analyze_stock_split(
+    stock_code: str,
+    company_name: Optional[str] = None,
+    announcement_date: Optional[str] = None,
+    include_raw_data: bool = False
+) -> Dict[str, Any]:
+    """
+    分析港股企业拆股行动，提供全面的财务分析和投资建议
+
+    Args:
+        stock_code: 港股代码（例如：02324, 01783）
+        company_name: 公司名称（可选，用于验证）
+        announcement_date: 公告日期（可选，格式：YYYY-MM-DD）
+        include_raw_data: 是否包含原始提取数据
+
+    Returns:
+        完整的拆股分析报告，包含财务分析、投资建议、风险评估等
+    """
+    try:
+        logger.info(f"开始分析股票 {stock_code} 的拆股情况")
+
+        # 调用分析工具
+        result = await stock_split_tools.stock_split_analysis_v1(
+            stock_code=stock_code,
+            company_name=company_name,
+            announcement_date=announcement_date,
+            include_raw_data=include_raw_data
+        )
+
+        # 检查结果是否有错误
+        if result.get("error"):
+            logger.error(f"拆股分析失败: {result.get('error_message')}")
+            return {
+                "success": False,
+                "data": {
+                    "stock_code": stock_code,
+                    "company_name": company_name,
+                    "error": result.get("error_message", "未知错误"),
+                    "timestamp": datetime.now().isoformat()
+                },
+                "message": f"❌ 股票 {stock_code} 拆股分析失败"
+            }
+
+        logger.info(f"股票 {stock_code} 拆股分析完成")
+
+        # 统一返回格式 - 与供股/配股/合股保持一致
+        return {
+            "success": True,
+            "data": {
+                "stock_code": stock_code,
+                "company_name": company_name,
+                "analysis_result": result,
+                "timestamp": datetime.now().isoformat(),
+                "analysis_type": "stock_split",
+                "completeness_rate": result.get("performance_metrics", {}).get("completeness_rate", 0),
+                "analysis_duration": result.get("performance_metrics", {}).get("analysis_duration", 0)
+            },
+            "message": f"✅ 股票 {stock_code} 拆股分析完成"
+        }
+
+    except Exception as e:
+        logger.error(f"拆股分析处理异常: {str(e)}")
+        return {
+            "success": False,
+            "data": {
+                "stock_code": stock_code,
+                "company_name": company_name,
+                "error": f"系统错误: {str(e)}",
+                "timestamp": datetime.now().isoformat()
+            },
+            "message": f"❌ 股票 {stock_code} 拆股分析发生系统错误"
+        }
+
 # 包含工具路由 - 模仿 ccass_mcp
 app.include_router(router)
 
@@ -312,11 +388,12 @@ async def root():
         "version": "1.0.0",
         "status": "运行中",
         "description": "港交所供股和配售分析智能代理MCP服务器",
-        "tools_count": 3,
+        "tools_count": 4,
         "available_tools": [
             "analyze_rights_issue",
             "analyze_placement", 
-            "analyze_consolidation"
+            "analyze_consolidation",
+            "analyze_stock_split"
         ],
         "framework": "FastAPI + fastapi_mcp",
         "protocol": "MCP (Model Context Protocol)"
@@ -333,8 +410,8 @@ async def health_check():
         return {
             "status": "healthy",
             "tools": "available",
-            "tools_count": 3,
-            "available_tools": ["analyze_rights_issue", "analyze_placement", "analyze_consolidation"],
+            "tools_count": 4,
+            "available_tools": ["analyze_rights_issue", "analyze_placement", "analyze_consolidation", "analyze_stock_split"],
             "timestamp": datetime.now().isoformat()
         }
         
@@ -361,6 +438,11 @@ async def list_tools():
             "name": "analyze_consolidation",
             "description": "分析港股企业合股行动，提供全面的财务分析和投资建议",
             "endpoint": "/tools/analyze-consolidation"
+        },
+        {
+            "name": "analyze_stock_split",
+            "description": "分析港股企业拆股行动，提供全面的财务分析和投资建议",
+            "endpoint": "/tools/analyze-stock-split"
         }
     ]
 

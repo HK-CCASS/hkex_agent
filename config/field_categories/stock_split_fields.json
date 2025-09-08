@@ -1,0 +1,101 @@
+{
+  "category_name": "stock_split_analysis",
+  "category_description": "拆股分析字段分类 - 拆股相关的股本结构、财务影响和时间进程信息",
+  "total_fields": 28,
+  "basic_info_fields": 7,
+  "llm_extracted_fields": 21,
+  "field_groups": {
+    "basic_info": {
+      "group_name": "基础信息",
+      "description": "从ClickHouse stock_split表直接获取的基础信息",
+      "extractor": "StockSplitBasicInfoExtractor",
+      "source": "clickhouse_stock_split",
+      "fields": [
+        "股票代码",
+        "公司名称",
+        "公告日期",
+        "拆股比例",
+        "生效日期",
+        "临时櫃位",
+        "状态"
+      ]
+    },
+    "stock_structure": {
+      "group_name": "股本结构",
+      "description": "拆股前后的股本数量、每手股数和分配安排",
+      "extractor": "StockSplitStockStructureExtractor",
+      "source": "llm_extraction",
+      "fields": [
+        "拆股前已发行股本",
+        "拆股后已发行股本",
+        "每手股数（前）",
+        "每手股数（后）",
+        "新股分配方式"
+      ]
+    },
+    "financial_impact": {
+      "group_name": "财务影响",
+      "description": "理论价格、每手市值和财务影响分析",
+      "extractor": "StockSplitFinancialImpactExtractor",
+      "source": "llm_extraction",
+      "fields": [
+        "理论拆股后股价",
+        "每手市值（前）",
+        "每手市值（后）",
+        "财务影响"
+      ]
+    },
+    "timeline": {
+      "group_name": "时间进程",
+      "description": "拆股过程中的关键时间节点和期间",
+      "extractor": "StockSplitTimelineExtractor",
+      "source": "llm_extraction",
+      "fields": [
+        "股东特别大会日期",
+        "除权除息日",
+        "拆股基准日",
+        "新股可交易日",
+        "记录日期"
+      ]
+    },
+    "impact_analysis": {
+      "group_name": "拆股影响",
+      "description": "拆股理由、对股东影响、监管条件和风险分析",
+      "extractor": "StockSplitImpactExtractor",
+      "source": "llm_extraction",
+      "fields": [
+        "拆股理由",
+        "对股东影响",
+        "流动性影响",
+        "拆股后是否有新融资",
+        "控股股东持股变化",
+        "拆股条件",
+        "潜在风险"
+      ]
+    }
+  },
+  "field_validation_rules": {
+    "股票代码": "^\\d{5}$",
+    "拆股比例": "^1:\\d+$|^1拆\\d+$",
+    "拆股前已发行股本": "^\\d{1,3}(,\\d{3})*股$",
+    "拆股后已发行股本": "^\\d{1,3}(,\\d{3})*股$",
+    "每手股数（前）": "^\\d{1,3}(,\\d{3})*$",
+    "每手股数（后）": "^\\d{1,3}(,\\d{3})*$",
+    "理论拆股后股价": "^\\d+\\.\\d{2} 港元$",
+    "每手市值（前）": "^\\d{1,3}(,\\d{3})* 港元$",
+    "每手市值（后）": "^\\d{1,3}(,\\d{3})* 港元$"
+  },
+  "calculation_rules": {
+    "拆股后已发行股本": "拆股前已发行股本 × 拆股比例",
+    "理论拆股后股价": "拆股前股价 ÷ 拆股比例",
+    "每手市值（前）": "每手股数（前） × 拆股前股价",
+    "每手市值（后）": "每手股数（后） × 理论拆股后股价"
+  },
+  "semantic_mappings": {
+    "拆股": ["股份分拆", "股本分拆", "stock split"],
+    "分配方式": ["distribution method", "股份分派"],
+    "除权除息": ["ex-rights ex-dividend", "除权日"],
+    "基准日": ["record date", "登记日"],
+    "流动性": ["liquidity", "交易活跃度"]
+  }
+}

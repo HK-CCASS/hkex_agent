@@ -70,6 +70,15 @@ class ConsolidationRecord(EventRecord):
     other_corporate_actions: str
 
 
+@dataclass
+class StockSplitRecord(EventRecord):
+    """拆股记录"""
+    temporary_counter: str
+    split_ratio: str
+    effective_date: Optional[date]
+    other_corporate_actions: str
+
+
 class CSVEventParser:
     """CSV事件数据解析器"""
 
@@ -97,12 +106,12 @@ class CSVEventParser:
         if match:
             try:
                 day, month, year = match.groups()
-                # 假设两位年份：20-99表示20XX年，00-19表示21XX年
+                # 假设两位年份：00-29表示20XX年，30-99表示19XX年  
                 year = int(year)
-                if year >= 20:
+                if year <= 29:
                     year = 2000 + year
                 else:
-                    year = 2100 + year
+                    year = 1900 + year
                 return date(year, int(month), int(day))
             except ValueError:
                 pass
@@ -424,6 +433,70 @@ class CSVEventParser:
             logger.error(f"解析合股CSV失败: {e}")
             return []
 
+    def parse_stock_split_csv(self, csv_path: Path) -> List[StockSplitRecord]:
+        """
+        解析拆股CSV文件
+        
+        预期字段：代號,名稱,公佈日,临时櫃位,比例,生效日期,其他股本活動,狀態
+        """
+        try:
+            logger.info(f"解析拆股CSV: {csv_path}")
+
+            df = pd.read_csv(csv_path, encoding='utf-8')
+
+            if df.empty:
+                logger.warning(f"CSV文件为空: {csv_path}")
+                return []
+
+            logger.info(f"CSV字段: {list(df.columns)}")
+            logger.info(f"数据行数: {len(df)}")
+
+            # 清理字段名（去除空格）
+            df.columns = df.columns.str.strip()
+            logger.info(f"清理后的CSV字段: {list(df.columns)}")
+
+            records = []
+
+            for index, row in df.iterrows():
+                try:
+                    # 基础字段
+                    stock_code = self.clean_text(row.get('代號', ''))
+                    company_name = self.clean_text(row.get('名稱', ''))
+                    announcement_date = self.parse_date(row.get('公佈日', ''))
+                    status = self.clean_text(row.get('狀態', ''))
+
+                    # 拆股特定字段
+                    temporary_counter = self.clean_text(row.get('临时櫃位', ''))
+                    split_ratio = self.parse_ratio(row.get('比例', ''))
+                    effective_date = self.parse_date(row.get('生效日期', ''))
+                    other_corporate_actions = self.clean_text(row.get('其他股本活動', ''))
+
+                    # 创建记录
+                    record = StockSplitRecord(
+                        stock_code=stock_code,
+                        company_name=company_name,
+                        announcement_date=announcement_date,
+                        status=status,
+                        raw_data=row.to_dict(),
+                        temporary_counter=temporary_counter,
+                        split_ratio=split_ratio,
+                        effective_date=effective_date,
+                        other_corporate_actions=other_corporate_actions
+                    )
+
+                    records.append(record)
+
+                except Exception as e:
+                    logger.error(f"解析拆股记录失败 行{index}: {e}")
+                    continue
+
+            logger.info(f"成功解析拆股记录: {len(records)}/{len(df)}")
+            return records
+
+        except Exception as e:
+            logger.error(f"解析拆股CSV失败: {e}")
+            return []
+
     def parse_all_event_csvs(self, csv_directory: Path) -> Dict[str, List]:
         """
         解析所有事件CSV文件
@@ -434,7 +507,7 @@ class CSVEventParser:
         Returns:
             包含所有事件记录的字典
         """
-        results = {'rights_issue': [], 'placement': [], 'consolidation': []}
+        results = {'rights_issue': [], 'placement': [], 'consolidation': [], 'stock_split': []}
 
         try:
             if not csv_directory.exists():
@@ -442,8 +515,12 @@ class CSVEventParser:
                 return results
 
             # 查找CSV文件
-            csv_files = {'rights_issue': csv_directory / '供股.csv', 'placement': csv_directory / '配股.csv',
-                'consolidation': csv_directory / '合股.csv'}
+            csv_files = {
+                'rights_issue': csv_directory / '供股.csv', 
+                'placement': csv_directory / '配股.csv',
+                'consolidation': csv_directory / '合股.csv',
+                'stock_split': csv_directory / '拆股.csv'
+            }
 
             # 解析各类事件文件
             for event_type, csv_path in csv_files.items():
@@ -454,6 +531,8 @@ class CSVEventParser:
                         results[event_type] = self.parse_placement_csv(csv_path)
                     elif event_type == 'consolidation':
                         results[event_type] = self.parse_consolidation_csv(csv_path)
+                    elif event_type == 'stock_split':
+                        results[event_type] = self.parse_stock_split_csv(csv_path)
                 else:
                     logger.warning(f"CSV文件不存在: {csv_path}")
 
@@ -463,6 +542,7 @@ class CSVEventParser:
             logger.info(f"  供股记录: {len(results['rights_issue'])}")
             logger.info(f"  配股记录: {len(results['placement'])}")
             logger.info(f"  合股记录: {len(results['consolidation'])}")
+            logger.info(f"  拆股记录: {len(results['stock_split'])}")
             logger.info(f"  总记录数: {total_records}")
 
             return results
