@@ -56,7 +56,7 @@ class RightsIssueResultExtractor(BaseFieldExtractor):
             "承销方式",                 # 非包销/包销/部分包销
         ]
 
-        super().__init__(extractor_name="供股结果字段提取器", target_fields=target_fields)
+        super().__init__(extractor_name="结果字段提取器", target_fields=target_fields)
         self.logger = logging.getLogger(__name__)
 
     def _load_system_prompt(self) -> str:

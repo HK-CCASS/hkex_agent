@@ -24,6 +24,7 @@ import uvicorn
 
 # 导入工具
 from hkex_mcp.tools.rights_issue_tools import RightsIssueTools
+from hkex_mcp.tools.placement_expert_tools import PlacementExpertTools
 
 # 设置日志
 logging.basicConfig(
@@ -34,6 +35,7 @@ logger = logging.getLogger(__name__)
 
 # 全局工具实例
 rights_tools = None
+placement_tools = None
 
 async def get_rights_tools():
     """依赖注入：获取供股分析工具实例"""
@@ -44,6 +46,15 @@ async def get_rights_tools():
         logger.info("✅ 供股分析工具初始化完成")
     return rights_tools
 
+async def get_placement_tools():
+    """依赖注入：获取配售分析工具实例"""
+    global placement_tools
+    if placement_tools is None:
+        placement_tools = PlacementExpertTools()
+        await placement_tools.initialize()
+        logger.info("✅ 配售分析工具初始化完成")
+    return placement_tools
+
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     """应用生命周期管理"""
@@ -52,6 +63,7 @@ async def lifespan(app: FastAPI):
     try:
         # 初始化工具
         await get_rights_tools()
+        await get_placement_tools()
         logger.info("🛠️ MCP 工具路由已准备就绪")
         
         yield
@@ -65,7 +77,7 @@ async def lifespan(app: FastAPI):
 # 创建 FastAPI 应用 - 完全模仿 ccass_mcp
 app = FastAPI(
     title="HKEX Agent MCP Server",
-    description="港交所供股分析智能代理MCP服务器",
+    description="港交所供股和配售分析智能代理MCP服务器",
     version="1.0.0",
     lifespan=lifespan
 )
@@ -94,27 +106,27 @@ async def analyze_rights_issue(
 ) -> Dict[str, Any]:
     """
     分析港股企业供股行动，提供全面的财务分析和投资建议
-    
+
     Args:
         stock_code: 港股代码（例如：00200, 00821, 06928）
         company_name: 公司名称（可选，用于验证）
         announcement_date: 公告日期（可选，格式：YYYY-MM-DD）
-        
+
     Returns:
         完整的供股分析报告，包含财务分析、投资建议、风险评估等
     """
     try:
         logger.info(f"开始分析股票 {stock_code} 的供股情况")
-        
+
         # 调用分析工具
         result = await tools._analyze_rights_issue(
             stock_code=stock_code,
             company_name=company_name,
             announcement_date=announcement_date
         )
-        
+
         logger.info(f"股票 {stock_code} 分析完成")
-        
+
         return {
             "success": True,
             "data": {
@@ -128,7 +140,65 @@ async def analyze_rights_issue(
             },
             "message": f"✅ 股票 {stock_code} 供股分析完成"
         }
-        
+
+    except Exception as e:
+        logger.error(f"分析股票 {stock_code} 失败: {e}")
+        return {
+            "success": False,
+            "data": {
+                "stock_code": stock_code,
+                "company_name": company_name,
+                "error": str(e),
+                "timestamp": datetime.now().isoformat()
+            },
+            "message": f"❌ 股票 {stock_code} 分析失败: {str(e)}"
+        }
+
+# 工具2: 配售分析 - 新增的placement_expert_v1工具
+@router.post("/analyze-placement", operation_id="analyze_placement")
+async def analyze_placement(
+    stock_code: str,
+    company_name: Optional[str] = None,
+    announcement_date: Optional[str] = None,
+    tools: PlacementExpertTools = Depends(get_placement_tools)
+) -> Dict[str, Any]:
+    """
+    分析港股企业配售行动，提供全面的财务分析和投资建议
+
+    Args:
+        stock_code: 港股代码（例如：00700, 01810）
+        company_name: 公司名称（可选，用于验证）
+        announcement_date: 公告日期（可选，格式：YYYY-MM-DD）
+
+    Returns:
+        完整的配售分析报告，包含财务分析、投资建议、风险评估等
+    """
+    try:
+        logger.info(f"开始分析股票 {stock_code} 的配售情况")
+
+        # 调用分析工具
+        result = await tools._analyze_placement(
+            stock_code=stock_code,
+            company_name=company_name,
+            announcement_date=announcement_date
+        )
+
+        logger.info(f"股票 {stock_code} 配售分析完成")
+
+        return {
+            "success": True,
+            "data": {
+                "stock_code": stock_code,
+                "company_name": company_name,
+                "analysis_result": result,
+                "timestamp": datetime.now().isoformat(),
+                "analysis_type": "placement",
+                "completeness_rate": result.get("data", {}).get("performance_metrics", {}).get("completeness_rate", 0),
+                "analysis_duration": result.get("data", {}).get("performance_metrics", {}).get("analysis_duration", 0)
+            },
+            "message": f"✅ 股票 {stock_code} 配售分析完成"
+        }
+
     except Exception as e:
         logger.error(f"分析股票 {stock_code} 失败: {e}")
         return {
@@ -162,13 +232,14 @@ logger.info("✅ MCP 服务器已挂载，SSE 端点已生成")
 async def root():
     """根路径 - 服务器状态信息 - 模仿 ccass_mcp"""
     return {
-        "service": "HKEX Rights Issue Analyzer MCP Server",
+        "service": "HKEX Agent MCP Server",
         "version": "1.0.0",
         "status": "运行中",
-        "description": "港交所供股分析智能代理MCP服务器",
-        "tools_count": 1,
+        "description": "港交所供股和配售分析智能代理MCP服务器",
+        "tools_count": 2,
         "available_tools": [
-            "analyze_rights_issue"
+            "analyze_rights_issue",
+            "analyze_placement"
         ],
         "framework": "FastAPI + fastapi_mcp",
         "protocol": "MCP (Model Context Protocol)"
@@ -179,12 +250,14 @@ async def health_check():
     """健康检查端点 - 模仿 ccass_mcp"""
     try:
         # 检查工具是否可用
-        tools = await get_rights_tools()
-        
+        rights_tools = await get_rights_tools()
+        placement_tools = await get_placement_tools()
+
         return {
             "status": "healthy",
             "tools": "available",
-            "tools_count": 1,
+            "tools_count": 2,
+            "available_tools": ["analyze_rights_issue", "analyze_placement"],
             "timestamp": datetime.now().isoformat()
         }
         
@@ -201,9 +274,14 @@ async def list_tools():
             "name": "analyze_rights_issue",
             "description": "分析港股企业供股行动，提供全面的财务分析和投资建议",
             "endpoint": "/tools/analyze-rights-issue"
+        },
+        {
+            "name": "analyze_placement",
+            "description": "分析港股企业配售行动，提供全面的财务分析和投资建议",
+            "endpoint": "/tools/analyze-placement"
         }
     ]
-    
+
     return {
         "tools": tools_info,
         "tools_count": len(tools_info)

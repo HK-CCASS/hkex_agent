@@ -194,13 +194,33 @@ class MultipathVectorSearchTool:
 
         # 业务场景模板
         context_templates = {
+            "配股": ["配售股份数", "配售前已发行股本", "配售后已发行股本", "占现有股本比例", "占扩大后股本比例",
+                "每股面值", "募资总额", "募资净额", "配售佣金率", "协议日收市价", "前5日均价", "相对5日均价折让",
+                "配股结构", "配股比例", "募资金额", "配售协议日期", "完成最迟日期", "上市批准", "终止条款",
+                "承配人数", "承配人性质", "配售方式", "配售结果", "完成情况"],
             "供股": ["供股前每股净资产", "供股后每股净资产", "每股净资产摊薄额", "控股股东参与比例", "改前每手股数",
                 "改后每手股数", "董事会批准日期", "股东大会批准日期", "招股章程寄发日期", "权证/股证寄发日期",
                 "股权登记日", "有效接纳份数", "有效接纳股份数（股）", "有效接纳占比", "未获认购股份数（股）", '未认购占比',
                 "未认购处理方式"], "财务": ["资产负债表", "现金流状况", "盈利能力分析"]}
 
         for context_type, templates in context_templates.items():
-            if any(keyword in query for keyword in ["供股", "配股", "财务", "分析"]):
+            # 智能匹配业务场景
+            should_use_context = False
+
+            if context_type == "配股":
+                # 配股相关的关键词
+                if any(keyword in query for keyword in ["配股", "配售", "placement", "placing"]):
+                    should_use_context = True
+            elif context_type == "供股":
+                # 供股相关的关键词
+                if any(keyword in query for keyword in ["供股", "rights", "认购", "认股"]):
+                    should_use_context = True
+            elif context_type == "财务":
+                # 财务相关的关键词
+                if any(keyword in query for keyword in ["财务", "资产", "负债", "现金流", "盈利"]):
+                    should_use_context = True
+
+            if should_use_context:
                 for template in templates:
                     context_query = f"{stock_code} {template}" if stock_code else template
                     business_queries.append({"query": context_query, "type": "business_context", "weight": 0.7,
