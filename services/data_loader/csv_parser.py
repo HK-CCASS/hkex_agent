@@ -216,6 +216,10 @@ class CSVEventParser:
             logger.info(f"CSV字段: {list(df.columns)}")
             logger.info(f"数据行数: {len(df)}")
 
+            # 清理字段名（去除空格）
+            df.columns = df.columns.str.strip()
+            logger.info(f"清理后的CSV字段: {list(df.columns)}")
+
             records = []
 
             for index, row in df.iterrows():
@@ -310,6 +314,10 @@ class CSVEventParser:
             logger.info(f"CSV字段: {list(df.columns)}")
             logger.info(f"数据行数: {len(df)}")
 
+            # 清理字段名（去除空格）
+            df.columns = df.columns.str.strip()
+            logger.info(f"清理后的CSV字段: {list(df.columns)}")
+
             records = []
 
             for index, row in df.iterrows():
@@ -376,6 +384,10 @@ class CSVEventParser:
 
             logger.info(f"CSV字段: {list(df.columns)}")
             logger.info(f"数据行数: {len(df)}")
+
+            # 清理字段名（去除空格）
+            df.columns = df.columns.str.strip()
+            logger.info(f"清理后的CSV字段: {list(df.columns)}")
 
             records = []
 

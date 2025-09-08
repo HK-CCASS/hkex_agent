@@ -112,31 +112,50 @@ class ConsolidationExpertTools:
                 logger.error(f"合股分析失败: {result.get('error_message')}")
                 return result
             
-            # 构建返回结果
+            # 构建返回结果 - 适配新的报告格式
             response = {
                 "success": True,
                 "stock_code": stock_code,
                 "analysis_type": "consolidation_v1",
                 "timestamp": datetime.now().isoformat(),
                 
-                # 核心分析结果
+                # 核心分析结果 - 使用新格式
+                "analysis_summary": result.get("analysis_summary", {}),
+                "extraction_results": result.get("extraction_results", {}),
                 "analysis_report": result.get("analysis_report", {}),
-                "quality_metrics": result.get("quality_metrics", {}),
-                "system_info": result.get("system_info", {})
+                "performance_metrics": result.get("performance_metrics", {})
             }
             
             # 可选包含原始数据
             if include_raw_data:
-                response["raw_extracted_fields"] = result.get("extracted_fields", {})
+                # 从新格式中提取字段数据
+                extraction_results = result.get("extraction_results", {})
+                basic_info = extraction_results.get("basic_info", {})
+                professional_fields = extraction_results.get("professional_fields", {})
+                
+                # 合并所有字段
+                all_fields = basic_info.copy()
+                for group_name, group_fields in professional_fields.items():
+                    all_fields.update(group_fields)
+                
+                response["raw_extracted_fields"] = all_fields
             else:
-                # 只包含关键字段
-                extracted_fields = result.get("extracted_fields", {})
+                # 只包含关键字段 - 从新格式中提取
+                extraction_results = result.get("extraction_results", {})
+                basic_info = extraction_results.get("basic_info", {})
+                professional_fields = extraction_results.get("professional_fields", {})
+                
+                # 从各个字段组中提取关键字段
+                all_fields = basic_info.copy()
+                for group_fields in professional_fields.values():
+                    all_fields.update(group_fields)
+                
                 response["key_fields"] = {
-                    "合股比例": extracted_fields.get("合股比例", ""),
-                    "生效日期": extracted_fields.get("生效日期", ""),
-                    "合股理由": extracted_fields.get("合股理由", ""),
-                    "对股东影响": extracted_fields.get("对股东影响", ""),
-                    "潜在风险": extracted_fields.get("潜在风险", "")
+                    "合股比例": all_fields.get("合股比例", ""),
+                    "生效日期": all_fields.get("生效日期", ""),
+                    "合股理由": all_fields.get("合股理由", ""),
+                    "对股东影响": all_fields.get("对股东影响", ""),
+                    "潜在风险": all_fields.get("潜在风险", "")
                 }
             
             logger.info(f"合股分析完成: {stock_code}")

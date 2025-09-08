@@ -55,28 +55,44 @@ class ConsolidationBasicInfoExtractor(BaseFieldExtractor):
         try:
             logger.info(f"开始从consolidation表提取基础信息: {stock_code}")
             
-            # 构建ClickHouse查询
-            query = """
-            SELECT 
-                stock_code,
-                company_name,
-                announcement_date,
-                consolidation_ratio,
-                effective_date,
-                temporary_counter,
-                status,
-                other_corporate_actions
-            FROM hkex_analysis.consolidation
-            WHERE stock_code = %s OR stock_code = %s
-            ORDER BY announcement_date DESC
-            LIMIT 1
-            """
+            # 构建ClickHouse查询 - 支持多种股票代码格式
+            search_codes = [
+                stock_code,  # 原格式 "00328"
+                f"{stock_code}.hk",  # 小写后缀 "00328.hk"
+                f"{stock_code}.HK",  # 大写后缀 "00328.HK"
+                stock_code.lstrip('0'),  # 去前导零 "328"
+                f"{stock_code.lstrip('0')}.hk",  # 去前导零+小写 "328.hk"
+                f"{stock_code.lstrip('0')}.HK"   # 去前导零+大写 "328.HK"
+            ]
             
-            # 执行查询 - 支持带.hk和不带.hk的格式
-            formatted_query = query.replace('%s', f"'{stock_code}'").replace('%s', f"'{stock_code}.hk'")
-            result = await self.clickhouse.execute_query(formatted_query)
+            result = None
+            for search_code in search_codes:
+                query = f"""
+                SELECT 
+                    stock_code,
+                    company_name,
+                    announcement_date,
+                    consolidation_ratio,
+                    effective_date,
+                    temporary_counter,
+                    status,
+                    other_corporate_actions
+                FROM hkex_analysis.consolidation
+                WHERE stock_code = '{search_code}'
+                ORDER BY announcement_date DESC
+                LIMIT 1
+                """
+                
+                result = await self.clickhouse.execute_query(query)
+                logger.info(f"尝试股票代码格式 {search_code}: success={result.success}, rows={getattr(result, 'total_rows', 0) if result else 0}")
+                
+                if result and result.success and result.data:
+                    logger.info(f"✅ 成功匹配股票代码格式: {search_code}")
+                    break
+            else:
+                logger.warning(f"所有格式都未找到{stock_code}的合股记录")
             
-            if not result.success or not result.data:
+            if not result or not result.success or not result.data:
                 logger.warning(f"未找到股票代码 {stock_code} 的合股记录")
                 return self._create_empty_result("未找到合股记录")
             
@@ -126,15 +142,19 @@ class ConsolidationBasicInfoExtractor(BaseFieldExtractor):
             str: 格式化的日期字符串
         """
         if date_value is None:
-            return "文档未提及"
+            return "待公布"
         
         if isinstance(date_value, (datetime, date)):
             return date_value.strftime("%Y-%m-%d")
         
-        if isinstance(date_value, str) and date_value.strip():
-            return date_value.strip()
+        if isinstance(date_value, str):
+            stripped = date_value.strip()
+            # 检查是否是ClickHouse的NULL标记
+            if stripped in ['\\N', 'NULL', '']:
+                return "待公布"
+            return stripped
         
-        return "文档未提及"
+        return "待公布"
 
     def _create_empty_result(self, reason: str) -> FieldExtractionResult:
         """

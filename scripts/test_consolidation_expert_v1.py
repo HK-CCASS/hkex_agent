@@ -124,14 +124,32 @@ class ConsolidationExpertV1Tester:
                 logger.error(f"分析失败: {result.get('error_message')}")
                 return False
             
-            # 输出关键结果
+            # 输出关键结果 - 适配新报告格式
             logger.info("=== 分析结果概览 ===")
-            logger.info(f"分析ID: {result.get('analysis_id')}")
-            logger.info(f"完整率: {result.get('quality_metrics', {}).get('completion_rate', 0):.1%}")
-            logger.info(f"处理时间: {result.get('system_info', {}).get('processing_time_seconds', 0):.2f}s")
             
-            # 输出关键字段
-            extracted_fields = result.get('extracted_fields', {})
+            # 从analysis_summary中获取基础信息
+            analysis_summary = result.get('analysis_summary', {})
+            logger.info(f"股票代码: {analysis_summary.get('stock_code', '未知')}")
+            logger.info(f"公司名称: {analysis_summary.get('company_name', '未知')}")
+            logger.info(f"分析时长: {analysis_summary.get('analysis_duration', '未知')}")
+            
+            # 从extraction_results获取质量指标
+            extraction_results = result.get('extraction_results', {})
+            quality_metrics = extraction_results.get('quality_metrics', {})
+            performance_metrics = result.get('performance_metrics', {})
+            
+            logger.info(f"完整率: {quality_metrics.get('completion_rate', 0):.1%}")
+            logger.info(f"处理时间: {performance_metrics.get('analysis_duration', 0):.2f}s")
+            
+            # 输出关键字段 - 从新格式中提取
+            basic_info = extraction_results.get('basic_info', {})
+            professional_fields = extraction_results.get('professional_fields', {})
+            
+            # 合并所有字段
+            all_fields = basic_info.copy()
+            for group_fields in professional_fields.values():
+                all_fields.update(group_fields)
+            
             key_fields = [
                 "合股比例", "生效日期", "合股理由", "对股东影响", 
                 "理论合并后股价", "潜在风险"
@@ -139,8 +157,14 @@ class ConsolidationExpertV1Tester:
             
             logger.info("=== 关键字段 ===")
             for field in key_fields:
-                value = extracted_fields.get(field, "未提取")
+                value = all_fields.get(field, "未提取")
                 logger.info(f"{field}: {value}")
+            
+            # 输出字段分组信息
+            logger.info("=== 字段分组统计 ===")
+            logger.info(f"基础信息字段: {len(basic_info)}个")
+            for group_name, group_fields in professional_fields.items():
+                logger.info(f"{group_name}: {len(group_fields)}个字段")
             
             # 输出分析报告
             analysis_report = result.get('analysis_report', {})

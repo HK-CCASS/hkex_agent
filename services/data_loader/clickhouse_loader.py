@@ -512,7 +512,7 @@ class ClickHouseLoader:
 
     async def load_consolidation_records(self, records: List[ConsolidationRecord]) -> bool:
         """
-        加载合股记录到ClickHouse
+        加载合股记录到ClickHouse，包含重复检查
         
         Args:
             records: 合股记录列表
@@ -527,12 +527,39 @@ class ClickHouseLoader:
 
             logger.info(f"开始加载 {len(records)} 条合股记录")
 
+            # 先检查现有数据，避免重复插入
+            existing_stocks = set()
+            check_query = "SELECT DISTINCT stock_code FROM hkex_analysis.consolidation"
+            response = await self.client.post(self.base_url, data=check_query, params={'user': self.user, 'password': self.password})
+            if response.status_code == 200 and response.text.strip():
+                existing_stocks = set(response.text.strip().split('\n'))
+                logger.info(f"检测到现有股票记录: {len(existing_stocks)}个")
+
+            # 过滤掉已存在的记录
+            new_records = []
+            skipped_count = 0
+            for record in records:
+                if record.stock_code not in existing_stocks:
+                    new_records.append(record)
+                else:
+                    skipped_count += 1
+                    logger.debug(f"跳过已存在的股票: {record.stock_code}")
+
+            if skipped_count > 0:
+                logger.info(f"跳过 {skipped_count} 条已存在的记录")
+
+            if not new_records:
+                logger.info("所有记录都已存在，无需插入")
+                return True
+
+            logger.info(f"实际需要插入 {len(new_records)} 条新记录")
+
             # 分批插入，每批20条（合股记录较少）
             batch_size = 20
             total_inserted = 0
 
-            for i in range(0, len(records), batch_size):
-                batch = records[i:i + batch_size]
+            for i in range(0, len(new_records), batch_size):
+                batch = new_records[i:i + batch_size]
 
                 # 构建插入语句
                 values = []
@@ -555,7 +582,7 @@ class ClickHouseLoader:
                 # 执行插入
                 await self.execute_query(insert_query)
                 total_inserted += len(batch)
-                logger.info(f"✅ 已插入合股记录: {total_inserted}/{len(records)}")
+                logger.info(f"✅ 已插入合股记录: {total_inserted}/{len(new_records)}")
 
             logger.info(f"✅ 成功加载 {total_inserted} 条合股记录")
             return True

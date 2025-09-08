@@ -221,18 +221,72 @@ async def analyze_consolidation(
     announcement_date: Optional[str] = None,
     include_raw_data: bool = False
 ) -> Dict[str, Any]:
-    """合股分析主工具 - 对指定股票进行全面的合股分析"""
+    """
+    分析港股企业合股行动，提供全面的财务分析和投资建议
+
+    Args:
+        stock_code: 港股代码（例如：00328, 00700）
+        company_name: 公司名称（可选，用于验证）
+        announcement_date: 公告日期（可选，格式：YYYY-MM-DD）
+        include_raw_data: 是否包含原始提取数据
+
+    Returns:
+        完整的合股分析报告，包含财务分析、投资建议、风险评估等
+    """
     try:
+        logger.info(f"开始分析股票 {stock_code} 的合股情况")
+
+        # 调用分析工具
         result = await consolidation_tools.consolidation_analysis_v1(
             stock_code=stock_code,
             company_name=company_name,
             announcement_date=announcement_date,
             include_raw_data=include_raw_data
         )
-        return result
+
+        # 检查结果是否有错误
+        if result.get("error"):
+            logger.error(f"合股分析失败: {result.get('error_message')}")
+            return {
+                "success": False,
+                "data": {
+                    "stock_code": stock_code,
+                    "company_name": company_name,
+                    "error": result.get("error_message", "未知错误"),
+                    "timestamp": datetime.now().isoformat()
+                },
+                "message": f"❌ 股票 {stock_code} 合股分析失败"
+            }
+
+        logger.info(f"股票 {stock_code} 合股分析完成")
+
+        # 统一返回格式 - 与供股/配股保持一致
+        return {
+            "success": True,
+            "data": {
+                "stock_code": stock_code,
+                "company_name": company_name,
+                "analysis_result": result,
+                "timestamp": datetime.now().isoformat(),
+                "analysis_type": "consolidation",
+                "completeness_rate": result.get("performance_metrics", {}).get("completeness_rate", 0),
+                "analysis_duration": result.get("performance_metrics", {}).get("analysis_duration", 0)
+            },
+            "message": f"✅ 股票 {stock_code} 合股分析完成"
+        }
+
     except Exception as e:
-        logger.error(f"合股分析失败: {e}")
-        return {"success": False, "error_message": str(e)}
+        logger.error(f"分析股票 {stock_code} 失败: {e}")
+        return {
+            "success": False,
+            "data": {
+                "stock_code": stock_code,
+                "company_name": company_name,
+                "error": str(e),
+                "timestamp": datetime.now().isoformat()
+            },
+            "message": f"❌ 股票 {stock_code} 分析失败: {str(e)}"
+        }
 
 # 包含工具路由 - 模仿 ccass_mcp
 app.include_router(router)
@@ -279,8 +333,8 @@ async def health_check():
         return {
             "status": "healthy",
             "tools": "available",
-            "tools_count": 2,
-            "available_tools": ["analyze_rights_issue", "analyze_placement"],
+            "tools_count": 3,
+            "available_tools": ["analyze_rights_issue", "analyze_placement", "analyze_consolidation"],
             "timestamp": datetime.now().isoformat()
         }
         
@@ -302,6 +356,11 @@ async def list_tools():
             "name": "analyze_placement",
             "description": "分析港股企业配售行动，提供全面的财务分析和投资建议",
             "endpoint": "/tools/analyze-placement"
+        },
+        {
+            "name": "analyze_consolidation",
+            "description": "分析港股企业合股行动，提供全面的财务分析和投资建议",
+            "endpoint": "/tools/analyze-consolidation"
         }
     ]
 

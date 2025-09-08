@@ -38,6 +38,8 @@ from typing import Dict, List, Optional, Any
 from .agent_manager import AgentsManager
 from .base_agent import TaskPriority
 from .rights_issue_expert_v2 import RightsIssueExpertV2
+from .placement_expert_v1 import PlacementExpertV1
+from .consolidation_expert_v1 import ConsolidationExpertV1
 
 logger = logging.getLogger(__name__)
 
@@ -144,7 +146,19 @@ class MultiAgentCoordinator:
             self.manager.register_agent(rights_expert)
             logger.info("✅ 供股专家V2已注册")
 
-            logger.info(f"🎉 单Agent系统初始化完成，共注册 {len(self.experts)} 个专家")
+            # 创建并注册配股专家V1
+            placement_expert = PlacementExpertV1()
+            self.experts['placement'] = placement_expert
+            self.manager.register_agent(placement_expert)
+            logger.info("✅ 配股专家V1已注册")
+
+            # 创建并注册合股专家V1
+            consolidation_expert = ConsolidationExpertV1()
+            self.experts['consolidation'] = consolidation_expert
+            self.manager.register_agent(consolidation_expert)
+            logger.info("✅ 合股专家V1已注册")
+
+            logger.info(f"🎉 多Agent系统初始化完成，共注册 {len(self.experts)} 个专家")
 
             # 初始化工作流引擎
             try:
@@ -269,6 +283,10 @@ class MultiAgentCoordinator:
             # 根据行动类型路由到相应专家
             if action_type == 'rights_issue':
                 result = await self._analyze_rights_issue(stock_code, company_name, event_date, additional_data)
+            elif action_type == 'placement':
+                result = await self._analyze_placement(stock_code, company_name, event_date, additional_data)
+            elif action_type == 'consolidation':
+                result = await self._analyze_consolidation(stock_code, company_name, event_date, additional_data)
             else:
                 return {"error": f"不支持的企业行动类型: {action_type}"}
 
@@ -726,6 +744,18 @@ class MultiAgentCoordinator:
         """分析供股事件 - 使用V2架构"""
         expert = self.experts['rights_issue']
         return await expert.analyze_rights_issue_v2(stock_code, company_name, announcement_date=event_date)
+
+    async def _analyze_placement(self, stock_code: str, company_name: str = None, event_date: str = None,
+                                additional_data: Dict[str, Any] = None) -> Dict[str, Any]:
+        """分析配股事件 - 使用V1架构"""
+        expert = self.experts['placement']
+        return await expert.placement_analysis_v1(stock_code, company_name, announcement_date=event_date)
+
+    async def _analyze_consolidation(self, stock_code: str, company_name: str = None, event_date: str = None,
+                                    additional_data: Dict[str, Any] = None) -> Dict[str, Any]:
+        """分析合股事件 - 使用V1架构"""
+        expert = self.experts['consolidation']
+        return await expert.consolidation_analysis_v1(stock_code, company_name, announcement_date=event_date)
 
     async def _enhance_analysis_with_knowledge(self, base_analysis: Dict[str, Any], expert_knowledge: Dict[str, Any]) -> \
             Dict[str, Any]:
