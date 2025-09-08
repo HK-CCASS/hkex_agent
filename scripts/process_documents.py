@@ -45,6 +45,7 @@ async def main():
     parser.add_argument('--test-mode', action='store_true', help='测试模式（处理少量文件）')
     parser.add_argument('--rights-issue-only', action='store_true', help='只处理路径中包含"供股"的PDF文件')
     parser.add_argument('--placement-only', action='store_true', help='只处理路径中包含"配股"或"配售"的PDF文件')
+    parser.add_argument('--consolidation-only', action='store_true', help='只处理路径中包含"合股"的PDF文件')
     parser.add_argument('--resume', action='store_true', help='启用断点续传模式，跳过已处理的文档')
     parser.add_argument('--retry-failed', action='store_true', help='重新处理失败的文档')
     
@@ -131,6 +132,9 @@ async def main():
     
     if args.placement_only:
         logger.info("🔍 只处理配股相关PDF文件（包含：配股、配售）")
+    
+    if args.consolidation_only:
+        logger.info("🔍 只处理合股相关PDF文件")
 
     if args.resume:
         logger.info("🔄 启用断点续传模式，将跳过已处理的文档")
@@ -154,6 +158,8 @@ async def main():
             path_filter = "供股"
         elif args.placement_only:
             path_filter = "配股"
+        elif args.consolidation_only:
+            path_filter = "合股"
         else:
             path_filter = None
         result = await pipeline.run_pipeline(
