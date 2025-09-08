@@ -39,6 +39,13 @@ from .placement_timeline_extractor import PlacementTimelineExtractor
 from .placement_result_extractor import PlacementResultExtractor
 from .placement_underwriting_extractor import PlacementUnderwritingExtractor
 
+# 导入合股专门提取器
+from .consolidation_basic_info_extractor import ConsolidationBasicInfoExtractor
+from .consolidation_stock_structure_extractor import ConsolidationStockStructureExtractor
+from .consolidation_financial_impact_extractor import ConsolidationFinancialImpactExtractor
+from .consolidation_timeline_extractor import ConsolidationTimelineExtractor
+from .consolidation_impact_extractor import ConsolidationImpactExtractor
+
 # 导入供股专门提取器
 from .basic_info_extractor import BasicInfoExtractor
 from .financial_data_extractor import FinancialDataExtractor

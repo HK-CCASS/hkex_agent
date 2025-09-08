@@ -1,0 +1,481 @@
+# -*- coding: utf-8 -*-
+"""
+合股专家Agent V1 - 基于5个专门提取器的新架构
+
+基于供股agent V2和配股agent V1架构设计的合股分析引擎。
+采用5个专门提取器并行处理，实现高效准确的合股分析。
+
+新架构特性：
+1. 基础信息ClickHouse直取（7字段，瞬时完成）
+2. 4个专业组并行LLM提取（21字段，多层保障）
+3. 合股特定业务规则（不同于供股/配股）
+4. 时间感知分析（合股进程跟踪）
+5. 自动计算验证（数据一致性保证）
+
+作者: HKEX智能分析团队
+版本: 1.0.0
+"""
+
+import json
+import logging
+from datetime import datetime, date
+from pathlib import Path
+from typing import Dict, Any, Optional
+
+from services.agents.base_agent import BaseExpertAgent, AgentRole, AgentCapability
+from services.agents.capabilities.field_category_extractor import FieldCategoryExtractor
+from services.llm.siliconflow_chat import SiliconFlowChatClient, ChatMessage
+
+logger = logging.getLogger(__name__)
+
+
+class ConsolidationExpertV1(BaseExpertAgent):
+    """
+    合股专家Agent V1 - 新一代合股分析引擎
+
+    基于5个专门提取器的全新架构，提供：
+    - 更高的字段提取完整率（目标85%）
+    - 更快的分析速度（混合架构）
+    - 更准确的数据一致性（自动计算）
+    - 更强的容错能力（多层保障）
+
+    与其他expert对比：
+    合股: 7个基础字段 + 21个补充字段 = 28个总字段
+    供股: 21个基础字段 + 35个补充字段 = 56个总字段
+    配股: 15个基础字段 + 24个补充字段 = 39个总字段
+    """
+
+    def __init__(self, llm_client: Optional[SiliconFlowChatClient] = None):
+        """初始化合股专家V1"""
+        super().__init__(
+            agent_id="consolidation_expert_v1", 
+            role=AgentRole.CONSOLIDATION_EXPERT, 
+            name="合股分析专家V1",
+            description="基于5个专门提取器的新一代合股分析引擎", 
+            llm_client=llm_client
+        )
+
+        # 初始化核心组件
+        self.field_extractor = FieldCategoryExtractor(enable_multipath_search=True)
+
+        # =========================
+        # 系统提示词（合股专用 + 时间感知版）
+        # 关键点：合股与供股/配股的业务差异处理
+        # =========================
+        self._system_prompt = """你是港交所合股分析专家，专门分析香港上市公司的股份合并（合股）事件。
+
+你的核心任务：
+1. 深度分析合股的商业逻辑和财务影响
+2. 评估合股对不同类型股东的影响
+3. 识别合股相关的风险因素和机会
+4. 提供基于数据的投资建议和风险提示
+
+合股业务特点（区别于供股/配股）：
+- 目的：通常为提升股价、满足最低价格要求、改善流动性
+- 影响：股东持股比例理论不变，但零碎股处理可能造成损失
+- 时间：相对简单，主要涉及股东大会批准和并行交易期
+- 风险：主要是零碎股损失、后续融资稀释风险
+
+分析重点：
+1. 合股理由的合理性和必要性
+2. 合股比例的适当性
+3. 对中小股东的影响程度
+4. 是否伴随其他资本操作
+5. 后续融资计划对股东的稀释影响
+
+输出要求：
+- 客观分析，基于事实数据
+- 突出合股特有的风险和机会
+- 考虑不同类型投资者的利益
+- 提供明确的投资建议和风险提示
+"""
+
+        logger.info("合股专家V1初始化完成")
+
+    @property
+    def system_prompt(self) -> str:
+        """返回系统提示词"""
+        return self._system_prompt
+
+    @property
+    def capabilities(self) -> list[AgentCapability]:
+        """返回Agent能力列表"""
+        return [
+            AgentCapability(
+                name="consolidation_analysis",
+                description="合股事件深度分析",
+                input_types=["stock_code", "company_name", "announcement_date"],
+                output_types=["consolidation_analysis_result"],
+                dependencies=[]
+            )
+        ]
+
+    async def process_task(self, task) -> Any:
+        """
+        处理任务的主要方法
+        
+        Args:
+            task: 任务对象，包含股票代码等信息
+            
+        Returns:
+            Any: 任务处理结果
+        """
+        try:
+            logger.info(f"合股专家V1开始处理任务: {task}")
+            
+            # 提取任务参数
+            if hasattr(task, 'data') and task.data:
+                stock_code = task.data.get('stock_code')
+                company_name = task.data.get('company_name')
+                announcement_date = task.data.get('announcement_date')
+            else:
+                # 兼容性处理
+                stock_code = getattr(task, 'stock_code', None)
+                company_name = getattr(task, 'company_name', None)
+                announcement_date = getattr(task, 'announcement_date', None)
+            
+            if not stock_code:
+                raise ValueError("缺少必需的股票代码参数")
+            
+            # 执行合股分析
+            result = await self.consolidation_analysis_v1(
+                stock_code=stock_code,
+                company_name=company_name,
+                announcement_date=announcement_date
+            )
+            
+            logger.info(f"合股分析任务处理完成: {stock_code}")
+            return result
+            
+        except Exception as e:
+            logger.error(f"合股分析任务处理失败: {e}")
+            return {"error": f"任务处理失败: {str(e)}"}
+
+    async def consolidation_analysis_v1(self, stock_code: str, company_name: str = None, 
+                                       announcement_date: str = None) -> Dict[str, Any]:
+        """
+        合股分析主方法 V1 - 基于5个专门提取器
+
+        新架构特点：
+        1. 第1阶段：基础信息ClickHouse直取（7字段，瞬时完成）
+        2. 第2阶段：4个专业组并行LLM提取（21字段，多层保障）
+        3. 第3阶段：结果聚合与质量评估（完整率计算）
+        4. 第4阶段：智能分析报告生成（投资建议+风险评估）
+
+        Args:
+            stock_code: 股票代码
+            company_name: 公司名称(可选)
+            announcement_date: 公告日期(可选)
+
+        Returns:
+            全面的合股分析结果
+        """
+        try:
+            logger.info(f"开始合股分析V1: {stock_code}")
+            analysis_start_time = datetime.now()
+            
+            # ============================
+            # 第1阶段: 基础信息直取 (ClickHouse)
+            # ============================
+            logger.info("第1阶段: 基础信息提取...")
+            
+            # 导入合股基础信息提取器
+            from services.agents.capabilities.extractors.consolidation_basic_info_extractor import ConsolidationBasicInfoExtractor
+            basic_extractor = ConsolidationBasicInfoExtractor()
+            basic_result = await basic_extractor.extract(stock_code)
+            
+            if basic_result.error_message:
+                logger.warning(f"基础信息提取失败: {basic_result.error_message}")
+                return self._create_error_response("基础信息提取失败", basic_result.error_message)
+            
+            basic_info = basic_result.extracted_fields
+            logger.info(f"基础信息提取完成: {basic_result.fields_count if hasattr(basic_result, 'fields_count') else 0}/7")
+            
+            # ============================
+            # 第2阶段: 专业字段并行提取 (LLM)
+            # ============================
+            logger.info("第2阶段: 专业字段并行提取...")
+            
+            # 导入所有专业提取器
+            from services.agents.capabilities.extractors.consolidation_stock_structure_extractor import ConsolidationStockStructureExtractor
+            from services.agents.capabilities.extractors.consolidation_financial_impact_extractor import ConsolidationFinancialImpactExtractor
+            from services.agents.capabilities.extractors.consolidation_timeline_extractor import ConsolidationTimelineExtractor
+            from services.agents.capabilities.extractors.consolidation_impact_extractor import ConsolidationImpactExtractor
+            
+            # 创建提取器实例
+            extractors = {
+                "stock_structure": ConsolidationStockStructureExtractor(),
+                "financial_impact": ConsolidationFinancialImpactExtractor(),
+                "timeline": ConsolidationTimelineExtractor(),
+                "impact_analysis": ConsolidationImpactExtractor()
+            }
+            
+            # 并行执行所有专业提取器
+            import asyncio
+            extraction_tasks = []
+            for name, extractor in extractors.items():
+                task = extractor.extract(stock_code, {"basic_info": basic_info})
+                extraction_tasks.append((name, task))
+            
+            # 等待所有提取任务完成
+            extraction_results = {}
+            for name, task in extraction_tasks:
+                try:
+                    result = await task
+                    extraction_results[name] = result
+                    logger.info(f"{name}提取完成: {result.fields_count if hasattr(result, 'fields_count') else 0}/{len(extractor.target_fields) if hasattr(extractor, 'target_fields') else 0}")
+                except Exception as e:
+                    logger.error(f"{name}提取失败: {e}")
+                    extraction_results[name] = None
+            
+            # ============================
+            # 第3阶段: 结果聚合与后处理
+            # ============================
+            logger.info("第3阶段: 结果聚合与后处理...")
+            
+            all_fields = basic_info.copy()
+            total_fields = len(basic_info)
+            successful_fields = basic_result.fields_count if hasattr(basic_result, 'fields_count') else len([v for v in basic_info.values() if v and v != '文档未提及'])
+            
+            # 聚合所有提取器的结果
+            for name, result in extraction_results.items():
+                if result and result.extracted_fields:
+                    # 应用后处理逻辑
+                    processed_fields = self._apply_post_processing(result, name, basic_info, extraction_results)
+                    all_fields.update(processed_fields)
+                    target_field_count = len(extractors[name].target_fields) if hasattr(extractors[name], 'target_fields') else len(result.extracted_fields)
+                    total_fields += target_field_count
+                    successful_fields += result.fields_count if hasattr(result, 'fields_count') else len([v for v in processed_fields.values() if v and v != '文档未提及'])
+            
+            # 计算整体完整率
+            completion_rate = successful_fields / total_fields if total_fields > 0 else 0
+            
+            # ============================
+            # 第4阶段: 智能分析报告生成
+            # ============================
+            logger.info("第4阶段: 智能分析报告生成...")
+            
+            analysis_report = await self._generate_analysis_report(all_fields, extraction_results)
+            
+            # ============================
+            # 最终结果组装
+            # ============================
+            analysis_end_time = datetime.now()
+            processing_time = (analysis_end_time - analysis_start_time).total_seconds()
+            
+            final_result = {
+                "analysis_id": f"consolidation_{stock_code}_{analysis_start_time.strftime('%Y%m%d_%H%M%S')}",
+                "stock_code": stock_code,
+                "company_name": company_name or basic_info.get("公司名称", ""),
+                "analysis_type": "consolidation_v1",
+                "analysis_timestamp": analysis_start_time.isoformat(),
+                
+                # 提取的字段数据
+                "extracted_fields": all_fields,
+                
+                # 质量指标
+                "quality_metrics": {
+                    "total_fields": total_fields,
+                    "successful_fields": successful_fields,
+                    "completion_rate": completion_rate,
+                    "extractor_results": {
+                        name: {
+                            "success_count": result.fields_count if result and hasattr(result, 'fields_count') else 0,
+                            "total_count": len(extractors[name].target_fields) if name in extractors and hasattr(extractors[name], 'target_fields') else 0,
+                            "success_rate": (result.fields_count / len(extractors[name].target_fields)) if result and hasattr(result, 'fields_count') and name in extractors and hasattr(extractors[name], 'target_fields') and len(extractors[name].target_fields) > 0 else 0
+                        }
+                        for name, result in extraction_results.items()
+                    }
+                },
+                
+                # 智能分析报告
+                "analysis_report": analysis_report,
+                
+                # 系统信息
+                "system_info": {
+                    "agent_version": "consolidation_expert_v1",
+                    "processing_time_seconds": processing_time,
+                    "extractors_used": list(extractors.keys()),
+                    "architecture": "5_extractor_parallel"
+                }
+            }
+            
+            logger.info(f"合股分析V1完成: {stock_code}, 完整率: {completion_rate:.1%}, 耗时: {processing_time:.2f}s")
+            return final_result
+            
+        except Exception as e:
+            logger.error(f"合股分析V1失败: {e}")
+            return self._create_error_response("合股分析失败", str(e))
+
+    def _apply_post_processing(self, result, extractor_name: str, basic_info: Dict[str, Any],
+                             all_results: Dict[str, Any]) -> Dict[str, str]:
+        """
+        应用提取器特定的后处理逻辑
+        
+        Args:
+            result: 提取器结果
+            extractor_name: 提取器名称
+            basic_info: 基础信息
+            all_results: 所有提取器结果
+            
+        Returns:
+            Dict[str, str]: 后处理后的字段
+        """
+        try:
+            if not result or not hasattr(result.extractor, 'post_process_fields'):
+                return result.extracted_fields if result else {}
+            
+            # 准备后处理参数
+            kwargs = {"basic_info": basic_info}
+            
+            # 为不同提取器提供特定的上下文
+            if extractor_name == "financial_impact":
+                # 财务影响提取器需要股本结构信息
+                stock_structure_result = all_results.get("stock_structure")
+                if stock_structure_result:
+                    kwargs["stock_structure"] = stock_structure_result.extracted_fields
+            
+            # 执行后处理
+            return result.extractor.post_process_fields(result.extracted_fields, **kwargs)
+            
+        except Exception as e:
+            logger.warning(f"后处理失败 {extractor_name}: {e}")
+            return result.extracted_fields if result else {}
+
+    async def _generate_analysis_report(self, all_fields: Dict[str, str], 
+                                       extraction_results: Dict[str, Any]) -> Dict[str, Any]:
+        """
+        生成智能分析报告
+        
+        Args:
+            all_fields: 所有提取的字段
+            extraction_results: 所有提取器结果
+            
+        Returns:
+            Dict[str, Any]: 分析报告
+        """
+        try:
+            # 合股基本分析
+            consolidation_analysis = self._analyze_consolidation_basics(all_fields)
+            
+            # 股东影响评估
+            shareholder_impact = self._analyze_shareholder_impact(all_fields)
+            
+            # 风险评估
+            risk_assessment = self._analyze_risks(all_fields)
+            
+            # 投资建议
+            investment_recommendation = self._generate_investment_recommendation(all_fields)
+            
+            return {
+                "consolidation_analysis": consolidation_analysis,
+                "shareholder_impact": shareholder_impact,
+                "risk_assessment": risk_assessment,
+                "investment_recommendation": investment_recommendation,
+                "analysis_summary": self._generate_analysis_summary(all_fields)
+            }
+            
+        except Exception as e:
+            logger.error(f"分析报告生成失败: {e}")
+            return {"error": f"分析报告生成失败: {str(e)}"}
+
+    def _analyze_consolidation_basics(self, fields: Dict[str, str]) -> Dict[str, Any]:
+        """分析合股基本情况"""
+        analysis = {
+            "consolidation_ratio": fields.get("合股比例", "未知"),
+            "reason": fields.get("合股理由", "文档未提及"),
+            "effective_date": fields.get("生效日期", "文档未提及"),
+            "current_status": fields.get("状态", "未知")
+        }
+        
+        # 分析合股合理性
+        if "股价低" in analysis["reason"] or "0.1" in analysis["reason"]:
+            analysis["rationale_assessment"] = "合理 - 符合提升股价需求"
+        else:
+            analysis["rationale_assessment"] = "需要进一步评估"
+        
+        return analysis
+
+    def _analyze_shareholder_impact(self, fields: Dict[str, str]) -> Dict[str, Any]:
+        """分析股东影响"""
+        return {
+            "shareholding_ratio_change": "理论上不变",
+            "fractional_shares": fields.get("零碎股安排", "文档未提及"),
+            "board_lot_value_change": {
+                "before": fields.get("每手市值（前）", "文档未提及"),
+                "after": fields.get("每手市值（后）", "文档未提及")
+            },
+            "liquidity_impact": "通常改善（股价提升）",
+            "trading_cost_impact": "手续费比例下降"
+        }
+
+    def _analyze_risks(self, fields: Dict[str, str]) -> Dict[str, Any]:
+        """分析风险因素"""
+        risks = []
+        
+        # 零碎股损失风险
+        fractional_arrangement = fields.get("零碎股安排", "")
+        if "集中出售" in fractional_arrangement:
+            risks.append("零碎股将被强制出售，小股东可能遭受损失")
+        
+        # 后续融资风险
+        new_funding = fields.get("合股后是否有新融资", "")
+        if "有" in new_funding or "是" in new_funding:
+            risks.append("合股后可能进行融资，存在稀释风险")
+        
+        # 其他风险
+        potential_risks = fields.get("潜在风险", "")
+        if potential_risks and potential_risks != "文档未提及":
+            risks.append(potential_risks)
+        
+        return {
+            "risk_factors": risks,
+            "risk_level": "中等" if len(risks) > 1 else "较低",
+            "mitigation_suggestions": [
+                "小股东应评估零碎股损失",
+                "关注后续融资计划",
+                "监控合股后股价表现"
+            ]
+        }
+
+    def _generate_investment_recommendation(self, fields: Dict[str, str]) -> Dict[str, Any]:
+        """生成投资建议"""
+        # 简化的投资建议逻辑
+        recommendation = "谨慎观望"
+        reasoning = []
+        
+        # 基于合股理由判断
+        reason = fields.get("合股理由", "")
+        if "股价低" in reason:
+            reasoning.append("合股有助于提升股价")
+            
+        # 基于后续融资判断
+        new_funding = fields.get("合股后是否有新融资", "")
+        if "有" in new_funding:
+            reasoning.append("需警惕后续融资稀释")
+            recommendation = "谨慎"
+        
+        return {
+            "recommendation": recommendation,
+            "reasoning": reasoning,
+            "suitable_investors": ["风险偏好较低的投资者"],
+            "time_horizon": "短期（关注合股实施效果）"
+        }
+
+    def _generate_analysis_summary(self, fields: Dict[str, str]) -> str:
+        """生成分析摘要"""
+        company_name = fields.get("公司名称", "该公司")
+        ratio = fields.get("合股比例", "未知比例")
+        reason = fields.get("合股理由", "原因未明")
+        
+        return f"{company_name}拟进行{ratio}合股，{reason}。投资者应关注零碎股处理和后续融资安排对权益的影响。"
+
+    def _create_error_response(self, error_type: str, error_message: str) -> Dict[str, Any]:
+        """创建错误响应"""
+        return {
+            "error": True,
+            "error_type": error_type,
+            "error_message": error_message,
+            "timestamp": datetime.now().isoformat(),
+            "agent_version": "consolidation_expert_v1"
+        }

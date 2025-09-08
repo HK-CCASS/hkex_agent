@@ -10,7 +10,7 @@ import logging
 import sys
 from pathlib import Path
 from datetime import datetime, date
-from typing import Dict, Any, Optional
+from typing import Dict, Any, Optional, List
 from contextlib import asynccontextmanager
 
 # 添加项目根目录到 Python 路径
@@ -25,6 +25,7 @@ import uvicorn
 # 导入工具
 from hkex_mcp.tools.rights_issue_tools import RightsIssueTools
 from hkex_mcp.tools.placement_expert_tools import PlacementExpertTools
+from hkex_mcp.tools.consolidation_expert_tools import consolidation_tools
 
 # 设置日志
 logging.basicConfig(
@@ -212,6 +213,63 @@ async def analyze_placement(
             "message": f"❌ 股票 {stock_code} 分析失败: {str(e)}"
         }
 
+# 工具3-6: 合股分析工具
+@router.post("/consolidation-analysis", operation_id="consolidation_analysis_v1")
+async def consolidation_analysis_v1(
+    stock_code: str,
+    company_name: Optional[str] = None,
+    announcement_date: Optional[str] = None,
+    include_raw_data: bool = False
+) -> Dict[str, Any]:
+    """合股分析主工具 - 对指定股票进行全面的合股分析"""
+    try:
+        result = await consolidation_tools.consolidation_analysis_v1(
+            stock_code=stock_code,
+            company_name=company_name,
+            announcement_date=announcement_date,
+            include_raw_data=include_raw_data
+        )
+        return result
+    except Exception as e:
+        logger.error(f"合股分析失败: {e}")
+        return {"success": False, "error_message": str(e)}
+
+@router.post("/consolidation-summary", operation_id="consolidation_summary")
+async def consolidation_summary(stock_code: str) -> Dict[str, Any]:
+    """获取合股分析摘要"""
+    try:
+        result = await consolidation_tools.get_consolidation_summary(stock_code=stock_code)
+        return result
+    except Exception as e:
+        logger.error(f"合股摘要获取失败: {e}")
+        return {"success": False, "error_message": str(e)}
+
+@router.post("/batch-consolidation-analysis", operation_id="batch_consolidation_analysis")
+async def batch_consolidation_analysis(
+    stock_codes: List[str],
+    max_concurrent: int = 3
+) -> Dict[str, Any]:
+    """批量合股分析"""
+    try:
+        result = await consolidation_tools.batch_consolidation_analysis(
+            stock_codes=stock_codes,
+            max_concurrent=max_concurrent
+        )
+        return result
+    except Exception as e:
+        logger.error(f"批量合股分析失败: {e}")
+        return {"success": False, "error_message": str(e)}
+
+@router.get("/consolidation-health-check", operation_id="consolidation_health_check")
+async def consolidation_health_check() -> Dict[str, Any]:
+    """合股专家工具健康检查"""
+    try:
+        result = await consolidation_tools.health_check()
+        return result
+    except Exception as e:
+        logger.error(f"健康检查失败: {e}")
+        return {"success": False, "error_message": str(e)}
+
 # 包含工具路由 - 模仿 ccass_mcp
 app.include_router(router)
 
@@ -236,10 +294,14 @@ async def root():
         "version": "1.0.0",
         "status": "运行中",
         "description": "港交所供股和配售分析智能代理MCP服务器",
-        "tools_count": 2,
+        "tools_count": 6,
         "available_tools": [
             "analyze_rights_issue",
-            "analyze_placement"
+            "analyze_placement",
+            "consolidation_analysis_v1",
+            "consolidation_summary", 
+            "batch_consolidation_analysis",
+            "consolidation_health_check"
         ],
         "framework": "FastAPI + fastapi_mcp",
         "protocol": "MCP (Model Context Protocol)"

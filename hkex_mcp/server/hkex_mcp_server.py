@@ -344,6 +344,7 @@ class HKEXMCPServer:
         try:
             from ..tools.rights_issue_tools import RightsIssueTools
             from ..tools.placement_expert_tools import PlacementExpertTools
+            from ..tools.consolidation_expert_tools import consolidation_tools
 
             # 初始化Rights Issue工具
             rights_issue_tools = RightsIssueTools()
@@ -359,6 +360,9 @@ class HKEXMCPServer:
             # 注册Placement Expert工具到注册表
             placement_expert_tools.register_tools(self.tool_registry)
 
+            # 注册Consolidation Expert工具
+            self._register_consolidation_tools()
+
             # 更新监控指标
             if self.metrics_middleware:
                 self.metrics_middleware.update_registered_tools_count(len(self.tool_registry))
@@ -367,6 +371,72 @@ class HKEXMCPServer:
 
         except Exception as e:
             logger.error(f"工具注册失败: {e}")
+            raise
+
+    def _register_consolidation_tools(self) -> None:
+        """注册合股专家工具"""
+        try:
+            from ..tools.consolidation_expert_tools import consolidation_tools
+            from ..utils.tool_registry import ToolInfo
+            
+            # 注册合股分析工具
+            analysis_tool = ToolInfo(
+                name="consolidation_analysis_v1",
+                description="合股分析主工具 - 对指定股票进行全面的合股分析，包括股本结构、财务影响、时间进程和影响评估等多个维度",
+                parameters=[
+                    {"name": "stock_code", "type": "string", "description": "股票代码，如'00700'或'00036'", "required": True},
+                    {"name": "company_name", "type": "string", "description": "公司名称（可选）", "required": False},
+                    {"name": "announcement_date", "type": "string", "description": "公告日期（可选）", "required": False},
+                    {"name": "include_raw_data", "type": "boolean", "description": "是否包含原始提取数据，默认false", "required": False}
+                ],
+                handler=consolidation_tools.consolidation_analysis_v1,
+                category="合股分析",
+                tags=["consolidation", "analysis", "expert"]
+            )
+            self.tool_registry.register_tool(analysis_tool)
+            
+            # 注册合股摘要工具
+            summary_tool = ToolInfo(
+                name="consolidation_summary",
+                description="获取合股分析摘要 - 快速获取合股的关键信息摘要",
+                parameters=[
+                    {"name": "stock_code", "type": "string", "description": "股票代码", "required": True}
+                ],
+                handler=consolidation_tools.get_consolidation_summary,
+                category="合股分析",
+                tags=["consolidation", "summary"]
+            )
+            self.tool_registry.register_tool(summary_tool)
+            
+            # 注册批量合股分析工具
+            batch_tool = ToolInfo(
+                name="batch_consolidation_analysis", 
+                description="批量合股分析 - 对多个股票进行并行的合股分析",
+                parameters=[
+                    {"name": "stock_codes", "type": "array", "description": "股票代码列表", "required": True},
+                    {"name": "max_concurrent", "type": "integer", "description": "最大并发数量，默认3", "required": False}
+                ],
+                handler=consolidation_tools.batch_consolidation_analysis,
+                category="合股分析",
+                tags=["consolidation", "batch", "analysis"]
+            )
+            self.tool_registry.register_tool(batch_tool)
+            
+            # 注册健康检查工具
+            health_tool = ToolInfo(
+                name="consolidation_health_check",
+                description="合股专家工具健康检查",
+                parameters=[],
+                handler=consolidation_tools.health_check,
+                category="系统管理",
+                tags=["health", "check", "consolidation"]
+            )
+            self.tool_registry.register_tool(health_tool)
+            
+            logger.info("合股专家工具注册完成：4个工具")
+            
+        except Exception as e:
+            logger.error(f"合股专家工具注册失败: {e}")
             raise
 
     def _setup_fastapi_routes(self) -> None:

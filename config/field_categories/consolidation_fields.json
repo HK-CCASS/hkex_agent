@@ -1,0 +1,101 @@
+{
+  "category_name": "consolidation_analysis",
+  "category_description": "合股分析字段分类 - 合股相关的股本结构、财务影响和时间进程信息",
+  "total_fields": 28,
+  "basic_info_fields": 7,
+  "llm_extracted_fields": 21,
+  "field_groups": {
+    "basic_info": {
+      "group_name": "基础信息",
+      "description": "从ClickHouse consolidation表直接获取的基础信息",
+      "extractor": "ConsolidationBasicInfoExtractor",
+      "source": "clickhouse_consolidation",
+      "fields": [
+        "股票代码",
+        "公司名称",
+        "公告日期",
+        "合股比例",
+        "生效日期",
+        "临时櫃位",
+        "状态"
+      ]
+    },
+    "stock_structure": {
+      "group_name": "股本结构",
+      "description": "合股前后的股本数量、每手股数和零碎股安排",
+      "extractor": "ConsolidationStockStructureExtractor",
+      "source": "llm_extraction",
+      "fields": [
+        "合并前已发行股本",
+        "合并后已发行股本",
+        "每手股数（前）",
+        "每手股数（后）",
+        "零碎股安排"
+      ]
+    },
+    "financial_impact": {
+      "group_name": "财务影响",
+      "description": "理论价格、每手市值和财务影响分析",
+      "extractor": "ConsolidationFinancialImpactExtractor",
+      "source": "llm_extraction",
+      "fields": [
+        "理论合并后股价",
+        "每手市值（前）",
+        "每手市值（后）",
+        "财务影响"
+      ]
+    },
+    "timeline": {
+      "group_name": "时间进程",
+      "description": "合股过程中的关键时间节点和期间",
+      "extractor": "ConsolidationTimelineExtractor",
+      "source": "llm_extraction",
+      "fields": [
+        "股东特别大会日期",
+        "并行买卖开始",
+        "并行买卖结束",
+        "股票换领期",
+        "指定经纪撮合期"
+      ]
+    },
+    "impact_analysis": {
+      "group_name": "合股影响",
+      "description": "合股理由、对股东影响、监管条件和风险分析",
+      "extractor": "ConsolidationImpactExtractor",
+      "source": "llm_extraction",
+      "fields": [
+        "合股理由",
+        "对股东影响",
+        "是否伴随其他资本操作",
+        "合股后是否有新融资",
+        "控股股东持股变化",
+        "合股条件",
+        "潜在风险"
+      ]
+    }
+  },
+  "field_validation_rules": {
+    "股票代码": "^\\d{5}$",
+    "合股比例": "^\\d+:\\d+$|^\\d+合\\d+$",
+    "合并前已发行股本": "^\\d{1,3}(,\\d{3})*股$",
+    "合并后已发行股本": "^\\d{1,3}(,\\d{3})*股$",
+    "每手股数（前）": "^\\d{1,3}(,\\d{3})*$",
+    "每手股数（后）": "^\\d{1,3}(,\\d{3})*$",
+    "理论合并后股价": "^\\d+\\.\\d{2} 港元$",
+    "每手市值（前）": "^\\d{1,3}(,\\d{3})* 港元$",
+    "每手市值（后）": "^\\d{1,3}(,\\d{3})* 港元$"
+  },
+  "calculation_rules": {
+    "合并后已发行股本": "合并前已发行股本 ÷ 合股比例",
+    "理论合并后股价": "合股前股价 × 合股比例",
+    "每手市值（前）": "每手股数（前） × 合股前股价",
+    "每手市值（后）": "每手股数（后） × 理论合并后股价"
+  },
+  "semantic_mappings": {
+    "合股": ["股份合并", "股本合并", "consolidation"],
+    "零碎股": ["fractional shares", "不足股", "零股"],
+    "并行买卖": ["parallel trading", "双柜台交易"],
+    "股票换领": ["share exchange", "股份换领"],
+    "指定经纪": ["designated broker", "指定券商"]
+  }
+}
