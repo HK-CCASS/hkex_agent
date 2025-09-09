@@ -405,11 +405,11 @@ class CSVEventParser:
                     # 基础字段
                     stock_code = self.clean_text(row.get('代號', ''))
                     company_name = self.clean_text(row.get('名稱', ''))
-                    announcement_date = self.parse_date(row.get('公佈日', ''))
+                    announcement_date = self.parse_date(row.get('公佈日 ', ''))  # 注意：合股CSV中有空格
                     status = self.clean_text(row.get('狀態', ''))
 
                     # 合股特定字段
-                    temporary_counter = self.clean_text(row.get('临时櫃位', ''))
+                    temporary_counter = self.clean_text(row.get('臨時櫃位', ''))
                     consolidation_ratio = self.parse_ratio(row.get('比例', ''))
                     effective_date = self.parse_date(row.get('生效日期', ''))
                     other_corporate_actions = self.clean_text(row.get('其他股本活動', ''))
@@ -462,11 +462,11 @@ class CSVEventParser:
                     # 基础字段
                     stock_code = self.clean_text(row.get('代號', ''))
                     company_name = self.clean_text(row.get('名稱', ''))
-                    announcement_date = self.parse_date(row.get('公佈日', ''))
+                    announcement_date = self.parse_date(row.get('公佈日 ', ''))  # 注意：拆股CSV中有空格
                     status = self.clean_text(row.get('狀態', ''))
 
                     # 拆股特定字段
-                    temporary_counter = self.clean_text(row.get('临时櫃位', ''))
+                    temporary_counter = self.clean_text(row.get('臨時櫃位', ''))
                     split_ratio = self.parse_ratio(row.get('比例', ''))
                     effective_date = self.parse_date(row.get('生效日期', ''))
                     other_corporate_actions = self.clean_text(row.get('其他股本活動', ''))
