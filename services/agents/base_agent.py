@@ -72,6 +72,7 @@ class AgentRole(Enum):
     PLACEMENT_EXPERT = "placement_expert"  # 配股专家
     CONSOLIDATION_EXPERT = "consolidation_expert"  # 合股专家
     STOCK_SPLIT_EXPERT = "stock_split_expert"  # 拆股专家
+    HALFNEW_STOCK_EXPERT = "halfnew_stock_expert"  # 半新股专家
     COORDINATOR = "coordinator"  # 协调者
 
 

@@ -345,6 +345,7 @@ class HKEXMCPServer:
             from ..tools.rights_issue_tools import RightsIssueTools
             from ..tools.placement_expert_tools import PlacementExpertTools
             from ..tools.consolidation_expert_tools import consolidation_tools
+            from ..tools.halfnew_stock_expert_tools import HalfNewStockTools
 
             # 初始化Rights Issue工具
             rights_issue_tools = RightsIssueTools()
@@ -359,6 +360,13 @@ class HKEXMCPServer:
 
             # 注册Placement Expert工具到注册表
             placement_expert_tools.register_tools(self.tool_registry)
+
+            # 初始化HalfNew Stock工具
+            halfnew_stock_tools = HalfNewStockTools()
+            await halfnew_stock_tools.initialize()
+
+            # 注册HalfNew Stock工具到注册表
+            halfnew_stock_tools.register_tools(self.tool_registry)
 
             # 注册Consolidation Expert工具
             self._register_consolidation_tools()

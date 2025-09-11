@@ -40,6 +40,7 @@ from .base_agent import TaskPriority
 from .rights_issue_expert_v2 import RightsIssueExpertV2
 from .placement_expert_v1 import PlacementExpertV1
 from .consolidation_expert_v1 import ConsolidationExpertV1
+from .halfnew_stock_expert_v1 import HalfNewStockExpertV1
 
 logger = logging.getLogger(__name__)
 
@@ -158,6 +159,12 @@ class MultiAgentCoordinator:
             self.manager.register_agent(consolidation_expert)
             logger.info("✅ 合股专家V1已注册")
 
+            # 创建并注册半新股专家V1
+            halfnew_expert = HalfNewStockExpertV1()
+            self.experts['halfnew_stock'] = halfnew_expert
+            self.manager.register_agent(halfnew_expert)
+            logger.info("✅ 半新股专家V1已注册")
+
             logger.info(f"🎉 多Agent系统初始化完成，共注册 {len(self.experts)} 个专家")
 
             # 初始化工作流引擎
@@ -233,10 +240,14 @@ class MultiAgentCoordinator:
           * 合股比例影响分析
           * 股价调整预期
           * 流动性影响评估
+        - 'halfnew_stock': 半新股分析
+          * 投资价值评估
+          * 市场表现分析
+          * 风险评估和投资建议
         
         Args:
             action_type (str): 企业行动类型，必须是以下值之一：
-                'rights_issue', 'placement', 'consolidation'
+                'rights_issue', 'placement', 'consolidation', 'halfnew_stock'
             stock_code (str): 港股代码，格式如"0700.HK"或"00700"
             company_name (str, optional): 公司中文或英文名称，
                 用于增强分析准确性和可读性
@@ -287,6 +298,8 @@ class MultiAgentCoordinator:
                 result = await self._analyze_placement(stock_code, company_name, event_date, additional_data)
             elif action_type == 'consolidation':
                 result = await self._analyze_consolidation(stock_code, company_name, event_date, additional_data)
+            elif action_type == 'halfnew_stock':
+                result = await self._analyze_halfnew_stock(stock_code, company_name, event_date, additional_data)
             else:
                 return {"error": f"不支持的企业行动类型: {action_type}"}
 
@@ -300,6 +313,80 @@ class MultiAgentCoordinator:
         except Exception as e:
             logger.error(f"企业行动分析失败: {e}")
             return {"error": f"分析过程中发生错误: {str(e)}"}
+
+    def get_system_status(self) -> Dict[str, Any]:
+        """获取系统状态信息"""
+        total_analyses = len(self.analysis_history)
+        successful_analyses = sum(1 for analysis in self.analysis_history if analysis.get('status') == 'success')
+        success_rate = successful_analyses / total_analyses if total_analyses > 0 else 0.0
+        
+        return {
+            "status": "running",
+            "total_experts": len(self.experts),
+            "experts": list(self.experts.keys()),
+            "total_analyses": total_analyses,
+            "successful_analyses": successful_analyses,
+            "success_rate": success_rate,
+            "components": {
+                "workflow_engine": self.workflow_engine is not None,
+                "quality_controller": self.quality_controller is not None,
+                "knowledge_base": self.knowledge_base is not None
+            }
+        }
+
+    async def health_check(self) -> Dict[str, Any]:
+        """系统健康检查"""
+        try:
+            health_status = {
+                "status": "healthy",
+                "timestamp": datetime.now().isoformat(),
+                "agents": {},
+                "components": {}
+            }
+            
+            # 检查各个专家状态
+            for expert_name, expert in self.experts.items():
+                try:
+                    # 简单的可用性检查
+                    if hasattr(expert, 'name') and expert.name:
+                        health_status["agents"][expert_name] = {
+                            "status": "healthy",
+                            "name": expert.name
+                        }
+                    else:
+                        health_status["agents"][expert_name] = {
+                            "status": "unknown",
+                            "issue": "Agent没有name属性"
+                        }
+                except Exception as e:
+                    health_status["agents"][expert_name] = {
+                        "status": "unhealthy",
+                        "error": str(e)
+                    }
+            
+            # 检查组件状态
+            health_status["components"] = {
+                "workflow_engine": "available" if self.workflow_engine else "unavailable",
+                "quality_controller": "available" if self.quality_controller else "unavailable", 
+                "knowledge_base": "available" if self.knowledge_base else "unavailable"
+            }
+            
+            # 检查是否有不健康的agent
+            unhealthy_agents = [name for name, status in health_status["agents"].items() 
+                             if status.get("status") != "healthy"]
+            
+            if unhealthy_agents:
+                health_status["status"] = "degraded"
+                health_status["issues"] = f"不健康的专家: {', '.join(unhealthy_agents)}"
+            
+            return health_status
+            
+        except Exception as e:
+            return {
+                "status": "unhealthy",
+                "error": str(e),
+                "timestamp": datetime.now().isoformat()
+            }
 
     async def batch_analyze(self, analysis_requests: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
         """
@@ -756,6 +843,12 @@ class MultiAgentCoordinator:
         """分析合股事件 - 使用V1架构"""
         expert = self.experts['consolidation']
         return await expert.consolidation_analysis_v1(stock_code, company_name, announcement_date=event_date)
+
+    async def _analyze_halfnew_stock(self, stock_code: str, company_name: str = None, event_date: str = None,
+                                    additional_data: Dict[str, Any] = None) -> Dict[str, Any]:
+        """分析半新股 - 使用V1架构"""
+        expert = self.experts['halfnew_stock']
+        return await expert.analyze_halfnew_stock(stock_code, analysis_date=event_date)
 
     async def _enhance_analysis_with_knowledge(self, base_analysis: Dict[str, Any], expert_knowledge: Dict[str, Any]) -> \
             Dict[str, Any]:

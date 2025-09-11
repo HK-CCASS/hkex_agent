@@ -10,11 +10,11 @@
 
 ## 🎯 系统概述
 
-HKEX智能分析系统是一个基于多Agent架构的AI驱动金融分析平台，专门用于分析港交所的企业行动（供股、配股、合股）。系统集成了先进的LLM技术、向量数据库、时序数据库和知识图谱，为投资者和金融机构提供专业级的智能分析服务。
+HKEX智能分析系统是一个基于多Agent架构的AI驱动金融分析平台，专门用于分析港交所的企业行动（供股、配股、合股、半新股）。系统集成了先进的LLM技术、向量数据库、时序数据库和知识图谱，为投资者和金融机构提供专业级的智能分析服务。
 
 ### 🌟 核心特色
 
-- **🤖 5个专业AI Agent** - 供股、配股、合股、市场环境、综合汇总专家
+- **🤖 6个专业AI Agent** - 供股、配股、合股、半新股、市场环境、综合汇总专家
 - **🧠 知识驱动分析** - 基于历史文档和案例的智能增强分析
 - **⚡ 高性能架构** - 异步多Agent协作，毫秒级响应时间
 - **🔍 质量保证体系** - 5维度质量评估和智能重试机制
@@ -36,7 +36,7 @@ HKEX智能分析系统是一个基于多Agent架构的AI驱动金融分析平台
     ↓  
 👥 AgentsManager (统一Agent管理)
     ↓
-🔴🔵🟡🟢🧠 5个专家Agent (专业分析)
+🔴🔵🟡🟢💎🧠 6个专家Agent (专业分析)
     ↓
 🛠️ 专业工具生态 (ClickHouse + Milvus + SiliconFlow)
 ```
@@ -47,6 +47,7 @@ HKEX智能分析系统是一个基于多Agent架构的AI驱动金融分析平台
 - **供股专家** - 专业供股事件分析和影响评估
 - **配股专家** - 配股方案分析和投资者影响
 - **合股专家** - 股份整合分析和价值评估
+- **半新股专家** - 半新股投资价值分析和风险评估
 - **市场专家** - 市场环境和行业背景分析
 - **汇总专家** - 多专家意见整合和最终建议
 
@@ -159,6 +160,16 @@ curl -X POST "http://localhost:8168/api/v1/analyze/corporate-action" \
     "company_name": "腾讯控股",
     "event_date": "2024-08-13"
   }'
+
+# 半新股分析
+curl -X POST "http://localhost:8168/api/v1/analyze/corporate-action" \
+  -H "Content-Type: application/json" \
+  -d '{
+    "action_type": "halfnew_stock",
+    "stock_code": "00013",
+    "company_name": "和黃醫藥",
+    "analysis_date": "2025-09-11"
+  }'
 ```
 
 ### 知识增强分析 API
@@ -173,6 +184,16 @@ curl -X POST "http://localhost:8168/api/v1/analyze/knowledge-enhanced" \
     "company_name": "腾讯控股",
     "event_date": "2024-08-13"
   }'
+
+# 半新股知识增强分析
+curl -X POST "http://localhost:8168/api/v1/analyze/knowledge-enhanced" \
+  -H "Content-Type: application/json" \
+  -d '{
+    "action_type": "halfnew_stock",
+    "stock_code": "00013",
+    "company_name": "和黃醫藥",
+    "analysis_date": "2025-09-11"
+  }'
 ```
 
 ### 批量分析 API
@@ -184,7 +205,8 @@ curl -X POST "http://localhost:8168/api/v1/analyze/batch" \
   -d '{
     "requests": [
       {"action_type": "rights_issue", "stock_code": "00700"},
-      {"action_type": "placement", "stock_code": "00001"}
+      {"action_type": "placement", "stock_code": "00001"},
+      {"action_type": "halfnew_stock", "stock_code": "00013"}
     ]
   }'
 ```
@@ -222,7 +244,7 @@ python tests/run_tests.py --mode report
 
 ### 测试覆盖
 
-- **🤖 Agent组件测试** - 5个专家Agent + 管理器 + 协调器
+- **🤖 Agent组件测试** - 6个专家Agent + 管理器 + 协调器
 - **🛠️ 工具组件测试** - ClickHouse + 向量搜索 + 财务计算
 - **🔄 工作流测试** - LangGraph + 质量控制 + 状态管理
 - **📚 知识库测试** - 知识提取 + 搜索 + 增强分析

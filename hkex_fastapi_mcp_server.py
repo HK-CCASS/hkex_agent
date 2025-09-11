@@ -27,6 +27,7 @@ from hkex_mcp.tools.rights_issue_tools import RightsIssueTools
 from hkex_mcp.tools.placement_expert_tools import PlacementExpertTools
 from hkex_mcp.tools.consolidation_expert_tools import consolidation_tools
 from hkex_mcp.tools.stock_split_expert_tools import stock_split_tools
+from hkex_mcp.tools.halfnew_stock_expert_tools import HalfNewStockTools
 
 # 设置日志
 logging.basicConfig(
@@ -38,6 +39,7 @@ logger = logging.getLogger(__name__)
 # 全局工具实例
 rights_tools = None
 placement_tools = None
+halfnew_tools = None
 
 async def get_rights_tools():
     """依赖注入：获取供股分析工具实例"""
@@ -57,6 +59,15 @@ async def get_placement_tools():
         logger.info("✅ 配售分析工具初始化完成")
     return placement_tools
 
+async def get_halfnew_tools():
+    """依赖注入：获取半新股分析工具实例"""
+    global halfnew_tools
+    if halfnew_tools is None:
+        halfnew_tools = HalfNewStockTools()
+        await halfnew_tools.initialize()
+        logger.info("✅ 半新股分析工具初始化完成")
+    return halfnew_tools
+
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     """应用生命周期管理"""
@@ -66,6 +77,7 @@ async def lifespan(app: FastAPI):
         # 初始化工具
         await get_rights_tools()
         await get_placement_tools()
+        await get_halfnew_tools()
         logger.info("🛠️ MCP 工具路由已准备就绪")
         
         yield
@@ -364,6 +376,78 @@ async def analyze_stock_split(
             "message": f"❌ 股票 {stock_code} 拆股分析发生系统错误"
         }
 
+# 工具5: 半新股分析工具
+@router.post("/analyze-halfnew-stock", operation_id="analyze_halfnew_stock")
+async def analyze_halfnew_stock(
+    stock_code: str,
+    analysis_date: Optional[str] = None,
+    tools: HalfNewStockTools = Depends(get_halfnew_tools)
+) -> Dict[str, Any]:
+    """
+    分析港股半新股的投资价值和风险，提供全面的表现分析、估值评估和投资建议
+
+    Args:
+        stock_code: 港股代码（例如：00013, 00700.HK）
+        analysis_date: 分析日期（可选，格式：YYYY-MM-DD），默认为最新数据
+
+    Returns:
+        完整的半新股分析报告，包含投资价值、风险评估、表现分析等
+    """
+    try:
+        logger.info(f"开始分析半新股 {stock_code} 的投资价值")
+
+        # 调用分析工具
+        result = await tools._analyze_halfnew_stock(
+            stock_code=stock_code,
+            analysis_date=analysis_date
+        )
+
+        # 检查结果是否有错误
+        if result.get("error"):
+            logger.error(f"半新股分析失败: {result.get('error_message')}")
+            return {
+                "success": False,
+                "data": {
+                    "stock_code": stock_code,
+                    "analysis_date": analysis_date,
+                    "error": result.get("error_message", "未知错误"),
+                    "timestamp": datetime.now().isoformat()
+                },
+                "message": f"❌ 半新股 {stock_code} 分析失败"
+            }
+
+        logger.info(f"半新股 {stock_code} 分析完成")
+
+        # 统一返回格式 - 与其他工具保持一致
+        return {
+            "success": True,
+            "data": {
+                "stock_code": stock_code,
+                "analysis_date": analysis_date,
+                "analysis_result": result.get("result", {}),
+                "data_context": result.get("data_context", {}),
+                "extraction_summary": result.get("extraction_summary", {}),
+                "timestamp": datetime.now().isoformat(),
+                "analysis_type": "halfnew_stock",
+                "completeness_rate": result.get("metadata", {}).get("extraction_summary", {}).get("total_fields_extracted", 0) / 31 if result.get("metadata", {}).get("extraction_summary", {}).get("total_fields_extracted") else 0,
+                "analysis_duration": result.get("metadata", {}).get("execution_time", 0)
+            },
+            "message": f"✅ 半新股 {stock_code} 分析完成"
+        }
+
+    except Exception as e:
+        logger.error(f"半新股分析处理异常: {str(e)}")
+        return {
+            "success": False,
+            "data": {
+                "stock_code": stock_code,
+                "analysis_date": analysis_date,
+                "error": f"系统错误: {str(e)}",
+                "timestamp": datetime.now().isoformat()
+            },
+            "message": f"❌ 半新股 {stock_code} 分析发生系统错误"
+        }
+
 # 包含工具路由 - 模仿 ccass_mcp
 app.include_router(router)
 
@@ -387,13 +471,14 @@ async def root():
         "service": "HKEX Agent MCP Server",
         "version": "1.0.0",
         "status": "运行中",
-        "description": "港交所供股和配售分析智能代理MCP服务器",
-        "tools_count": 4,
+        "description": "港交所企业行动分析智能代理MCP服务器",
+        "tools_count": 5,
         "available_tools": [
             "analyze_rights_issue",
             "analyze_placement", 
             "analyze_consolidation",
-            "analyze_stock_split"
+            "analyze_stock_split",
+            "analyze_halfnew_stock"
         ],
         "framework": "FastAPI + fastapi_mcp",
         "protocol": "MCP (Model Context Protocol)"
@@ -406,12 +491,13 @@ async def health_check():
         # 检查工具是否可用
         rights_tools = await get_rights_tools()
         placement_tools = await get_placement_tools()
+        halfnew_tools = await get_halfnew_tools()
 
         return {
             "status": "healthy",
             "tools": "available",
-            "tools_count": 4,
-            "available_tools": ["analyze_rights_issue", "analyze_placement", "analyze_consolidation", "analyze_stock_split"],
+            "tools_count": 5,
+            "available_tools": ["analyze_rights_issue", "analyze_placement", "analyze_consolidation", "analyze_stock_split", "analyze_halfnew_stock"],
             "timestamp": datetime.now().isoformat()
         }
         
@@ -443,6 +529,11 @@ async def list_tools():
             "name": "analyze_stock_split",
             "description": "分析港股企业拆股行动，提供全面的财务分析和投资建议",
             "endpoint": "/tools/analyze-stock-split"
+        },
+        {
+            "name": "analyze_halfnew_stock",
+            "description": "分析港股半新股的投资价值和风险，提供全面的表现分析、估值评估和投资建议",
+            "endpoint": "/tools/analyze-halfnew-stock"
         }
     ]
 
