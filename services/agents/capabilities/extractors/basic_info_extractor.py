@@ -1,19 +1,19 @@
 """
 基础信息字段提取器
 
-基础信息组ClickHouse提取器，负责从rights_issue表提取供股的基础信息字段。
+基础信息组ClickHouse提取器，负责从rights_data表提取供股的基础信息字段。
 作为第1组提取器，为其他8个专业组提供准确的上下文信息。
 
 目标字段（21个）：
 - 股票代码、公司名称、公告日期、供股价（港币）、供股比例
 - 现价（港币）、包销商、除权日、状态等完整基础信息
-- 所有字段直接从rights_issue表获取，确保100%准确性
+- 所有字段直接从rights_data表获取，确保100%准确性
 
-数据源: ClickHouse rights_issue表
-提取方式: 直接数据库查询（无LLM调用）
+数据源: ClickHouse rights_data表（完整无重复数据）
+提取方式: 直接数据库查询 + 价格字段解析（无LLM调用）
 
 作者: HKEX分析团队
-版本: 2.0.0
+版本: 3.0.0 - rights_data表迁移版本
 """
 
 import logging
@@ -29,8 +29,8 @@ class BasicInfoExtractor(BaseFieldExtractor):
     """
     基础信息字段提取器
     
-    负责从rights_issue表提取供股的核心基础信息，为后续专业组提供准确上下文。
-    使用纯ClickHouse查询模式，确保数据准确性和响应速度。
+    负责从rights_data表提取供股的核心基础信息，为后续专业组提供准确上下文。
+    使用纯ClickHouse查询模式 + 价格字段智能解析，确保数据准确性和响应速度。
     """
 
     def __init__(self):
@@ -40,16 +40,63 @@ class BasicInfoExtractor(BaseFieldExtractor):
 
         super().__init__("基础信息", target_fields)
 
-        # 初始化ClickHouse查询工具用于从rights_issue表获取数据
+        # 初始化ClickHouse查询工具用于从rights_data表获取数据
         self.clickhouse = ClickHouseQueryTool()
 
-        logger.info("基础信息字段提取器初始化完成（rights_issue表模式）")
+        logger.info("基础信息字段提取器初始化完成（rights_data表模式）")
+
+    def _parse_price_with_premium(self, price_str: str) -> Dict[str, str]:
+        """
+        解析价格字段，提取价格和溢价信息
+        输入：'0.334 / (35.77%)' 或 '0.275 / (17.66%)' 或 '2.0 / 5614.29%'
+        输出：{'price': '0.334', 'premium_text': '35.77%', 'premium_ratio': '35.77'}
+        """
+        if not price_str or price_str.strip() == '-':
+            return {
+                'price': '数据未录入',
+                'premium_text': '数据未录入', 
+                'premium_ratio': '数据未录入'
+            }
+        
+        try:
+            if '/' in price_str:
+                parts = price_str.split('/')
+                price = parts[0].strip()
+                
+                # 处理溢价部分 - 可能带括号也可能不带
+                premium_part = parts[1].strip()
+                if premium_part.startswith('(') and premium_part.endswith(')'):
+                    premium_part = premium_part[1:-1]  # 去掉括号
+                
+                premium_text = premium_part
+                # 提取数字部分作为比例
+                premium_ratio = premium_part.replace('%', '').strip()
+                
+                return {
+                    'price': price,
+                    'premium_text': premium_text,
+                    'premium_ratio': premium_ratio
+                }
+            else:
+                # 只有价格，没有溢价信息
+                return {
+                    'price': price_str.strip(),
+                    'premium_text': '数据未录入',
+                    'premium_ratio': '数据未录入'
+                }
+        except Exception as e:
+            logger.warning(f"价格字段解析失败: {price_str}, 错误: {e}")
+            return {
+                'price': price_str,
+                'premium_text': '解析失败',
+                'premium_ratio': '解析失败'
+            }
 
     async def extract(self, stock_code: str, context: Dict[str, Any] = None) -> FieldExtractionResult:
         """
-        纯ClickHouse提取策略：直接从rights_issue表获取基础信息
+        纯ClickHouse提取策略：直接从rights_data表获取基础信息
         
-        不使用LLM，完全依赖rights_issue表中的准确供股数据
+        不使用LLM，完全依赖rights_data表中的准确供股数据
         """
         try:
             logger.info(f"开始基础信息ClickHouse提取：{stock_code}")
@@ -67,7 +114,7 @@ class BasicInfoExtractor(BaseFieldExtractor):
             # 返回结果
             return FieldExtractionResult(success=True, extractor_name=self.extractor_name,
                 extracted_fields=basic_fields, fields_count=len(basic_fields),
-                metadata={'extraction_method': 'clickhouse_only', 'data_source': 'rights_issue',
+                metadata={'extraction_method': 'clickhouse_only', 'data_source': 'rights_data',
                     'total_fields_count': len(basic_fields)})
 
         except Exception as e:
@@ -143,7 +190,7 @@ class BasicInfoExtractor(BaseFieldExtractor):
             return {}
 
     async def _get_all_basic_info_from_clickhouse(self, stock_code: str) -> Dict[str, str]:
-        """从 ClickHouse rights_issue 表获取最新一条（按 announcement_date）的基础信息"""
+        """从 ClickHouse rights_data 表获取最新一条（按 announcement_date）的基础信息"""
         try:
             # 1) 生成候选代码形式（去重）
             raw = stock_code.strip()
@@ -166,44 +213,44 @@ class BasicInfoExtractor(BaseFieldExtractor):
                 company_name,
                 announcement_date,
                 rights_price,
-                rights_price_premium_text,
-                rights_price_premium,
                 rights_ratio,
                 current_price,
-                current_price_premium_text,
-                current_price_premium,
-                stock_adjustment,
+                consolidation_split,
                 underwriter,
                 ex_rights_date,
                 rights_trading_start,
                 rights_trading_end,
-                final_payment_date,
-                result_announcement_date,
-                allotment_date,
+                final_payment,
+                result_announcement,
+                distribution_date,
                 status,
-                created_at,
-                updated_at
-            FROM rights_issue
+                update_time,
+                rn
+            FROM rights_data
             WHERE lowerUTF8(stock_code) IN ({in_list_literal})
             ORDER BY 
-                (announcement_date IS NULL) ASC,  -- False(0) 在前，True(1) 在后 → NULLS LAST
+                (announcement_date IS NULL) ASC,
                 announcement_date DESC,
-                (updated_at IS NULL) ASC,
-                updated_at DESC
+                (update_time IS NULL) ASC,
+                update_time DESC
             LIMIT 1
             """
 
             result = await self.clickhouse.execute_query(query)
             logger.info(
-                f"rights_issue查询 candidates={candidates} success={getattr(result, 'success', None)} rows={getattr(result, 'total_rows', None)}")
+                f"rights_data查询 candidates={candidates} success={getattr(result, 'success', None)} rows={getattr(result, 'total_rows', None)}")
 
             if not (result and getattr(result, "success", False) and getattr(result, "data", None)):
-                logger.warning(f"未找到 {stock_code} 在 rights_issue 表中的记录")
+                logger.warning(f"未找到 {stock_code} 在 rights_data 表中的记录")
                 return {}
 
             rights_info = result.data[0]
 
-            # 3) 字段映射（保留你的原有键名）
+            # 解析价格字段
+            rights_price_info = self._parse_price_with_premium(rights_info.get('rights_price'))
+            current_price_info = self._parse_price_with_premium(rights_info.get('current_price'))
+
+            # 字段映射
             basic_fields: Dict[str, str] = {}
 
             def put(key_cn: str, val):
@@ -211,29 +258,32 @@ class BasicInfoExtractor(BaseFieldExtractor):
                     return
                 basic_fields[key_cn] = str(val)
 
+            # 直接映射字段
             put('股票代码', rights_info.get('stock_code'))
             put('公司名称', rights_info.get('company_name'))
             put('公告日期', rights_info.get('announcement_date'))
-            put('供股价（港币）', rights_info.get('rights_price'))
-            put('供股价溢价(折让)文本', rights_info.get('rights_price_premium_text'))
-            put('供股价溢价(折让)比例', rights_info.get('rights_price_premium'))
             put('供股比例', rights_info.get('rights_ratio'))
-            put('现价（港币）', rights_info.get('current_price'))
-            put('现价溢价(折让)文本', rights_info.get('current_price_premium_text'))
-            put('现价溢价(折让)比例', rights_info.get('current_price_premium'))
-            put('合/拆/红股', rights_info.get('stock_adjustment'))
+            put('合/拆/红股', rights_info.get('consolidation_split'))
             put('包销商', rights_info.get('underwriter'))
             put('除权日', rights_info.get('ex_rights_date'))
             put('供股权开始买卖', rights_info.get('rights_trading_start'))
             put('供股权结束买卖', rights_info.get('rights_trading_end'))
-            put('最后付款', rights_info.get('final_payment_date'))
-            put('公布结果', rights_info.get('result_announcement_date'))
-            put('派送日', rights_info.get('allotment_date'))
+            put('最后付款', rights_info.get('final_payment'))
+            put('公布结果', rights_info.get('result_announcement'))
+            put('派送日', rights_info.get('distribution_date'))
             put('状态', rights_info.get('status'))
+            put('更新时间', rights_info.get('update_time'))
 
-            # 4) 创建/更新元信息（若存在则覆盖）
-            basic_fields.setdefault('创建时间', str(rights_info.get('created_at', '数据未录入')))
-            basic_fields.setdefault('更新时间', str(rights_info.get('updated_at', '数据未录入')))
+            # 解析后的价格字段
+            put('供股价（港币）', rights_price_info['price'])
+            put('供股价溢价(折让)文本', rights_price_info['premium_text'])
+            put('供股价溢价(折让)比例', rights_price_info['premium_ratio'])
+            put('现价（港币）', current_price_info['price'])
+            put('现价溢价(折让)文本', current_price_info['premium_text'])
+            put('现价溢价(折让)比例', current_price_info['premium_ratio'])
+
+            # 补齐期望字段
+            basic_fields.setdefault('创建时间', '数据未录入')  # 新表无此字段
 
             # 5) 补齐所有期望字段（缺失标注“数据未录入”）
             all_expected_fields = [
@@ -247,11 +297,11 @@ class BasicInfoExtractor(BaseFieldExtractor):
             for key in all_expected_fields:
                 basic_fields.setdefault(key, '数据未录入')
 
-            logger.info(f"从 rights_issue 表构建基础信息（最新一条）：{len(basic_fields)} 个字段")
+            logger.info(f"从 rights_data 表构建基础信息（最新一条）：{len(basic_fields)} 个字段")
             return basic_fields
 
         except Exception as e:
-            logger.error(f"ClickHouse rights_issue 表查询失败: {e}")
+            logger.error(f"ClickHouse rights_data 表查询失败: {e}")
             return {}
 
     def _load_system_prompt(self) -> str:
