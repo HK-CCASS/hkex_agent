@@ -2,11 +2,11 @@
 """
 拆股基础信息字段提取器
 
-负责从ClickHouse stock_split表提取拆股的核心基础信息，为后续专业组提供准确上下文。
+负责从ClickHouse split_data表提取拆股的核心基础信息，为后续专业组提供准确上下文。
 使用纯ClickHouse查询模式，确保数据准确性和响应速度。
 
 作者: HKEX分析团队
-版本: 1.0.0
+版本: 2.0.0 - split_data表迁移版本
 """
 
 import json
@@ -24,26 +24,26 @@ class StockSplitBasicInfoExtractor(BaseFieldExtractor):
     """
     拆股基础信息字段提取器
     
-    负责从stock_split表提取拆股的核心基础信息，为后续专业组提供准确上下文。
+    负责从split_data表提取拆股的核心基础信息，为后续专业组提供准确上下文。
     使用纯ClickHouse查询模式，确保数据准确性和响应速度。
     """
 
     def __init__(self):
         target_fields = [
-            "股票代码", "公司名称", "公告日期", "拆股比例", 
-            "生效日期", "临时櫃位", "状态"
+            "股票代码", "公司名称", "公告日期", "股东大会日期", "拆股比例", 
+            "生效日期", "其他资本活动", "状态"
         ]
         
         super().__init__("拆股基础信息", target_fields)
         
-        # 初始化ClickHouse查询工具用于从stock_split表获取数据
+        # 初始化ClickHouse查询工具用于从split_data表获取数据
         self.clickhouse = ClickHouseQueryTool()
         
-        logger.info("拆股基础信息字段提取器初始化完成（stock_split表模式）")
+        logger.info("拆股基础信息字段提取器初始化完成（split_data表模式）")
 
     async def extract(self, stock_code: str, context: Dict[str, Any] = None) -> FieldExtractionResult:
         """
-        从ClickHouse stock_split表提取基础信息
+        从ClickHouse split_data表提取基础信息
         
         Args:
             stock_code: 股票代码
@@ -53,7 +53,7 @@ class StockSplitBasicInfoExtractor(BaseFieldExtractor):
             FieldExtractionResult: 提取结果
         """
         try:
-            logger.info(f"开始从stock_split表提取基础信息: {stock_code}")
+            logger.info(f"开始从split_data表提取基础信息: {stock_code}")
             
             # 构建ClickHouse查询 - 支持多种股票代码格式
             search_codes = [
@@ -72,12 +72,13 @@ class StockSplitBasicInfoExtractor(BaseFieldExtractor):
                     stock_code,
                     company_name,
                     announcement_date,
+                    agm_date,
                     split_ratio,
                     effective_date,
-                    temporary_counter,
+                    other_capital_activities,
                     status,
-                    other_corporate_actions
-                FROM hkex_analysis.stock_split
+                    update_time
+                FROM hkex_analysis.split_data
                 WHERE stock_code = '{search_code}'
                 ORDER BY announcement_date DESC
                 LIMIT 1
@@ -101,19 +102,20 @@ class StockSplitBasicInfoExtractor(BaseFieldExtractor):
             
             # 提取字段信息
             extracted_fields = {
-                "股票代码": record.get('stock_code', ''),
-                "公司名称": record.get('company_name', ''),
+                "股票代码": self._format_field(record.get('stock_code')),
+                "公司名称": self._format_field(record.get('company_name')),
                 "公告日期": self._format_date(record.get('announcement_date')),
-                "拆股比例": record.get('split_ratio', ''),
+                "股东大会日期": self._format_date(record.get('agm_date')),
+                "拆股比例": self._format_field(record.get('split_ratio')),
                 "生效日期": self._format_date(record.get('effective_date')),
-                "临时櫃位": record.get('temporary_counter', ''),
-                "状态": record.get('status', '')
+                "其他资本活动": self._format_field(record.get('other_capital_activities')),
+                "状态": self._format_field(record.get('status'))
             }
             
             # 记录额外的上下文信息
             additional_context = {
-                "other_corporate_actions": record.get('other_corporate_actions', ''),
-                "data_source": "clickhouse_stock_split",
+                "update_time": record.get('update_time', ''),
+                "data_source": "clickhouse_split_data",
                 "query_timestamp": datetime.now().isoformat()
             }
             
@@ -149,12 +151,34 @@ class StockSplitBasicInfoExtractor(BaseFieldExtractor):
         
         if isinstance(date_value, str):
             stripped = date_value.strip()
-            # 检查是否是ClickHouse的NULL标记
-            if stripped in ['\\N', 'NULL', '']:
+            # 检查是否是ClickHouse的NULL标记或空值标记
+            if stripped in ['\\N', 'NULL', '', '-']:
                 return "待公布"
             return stripped
         
         return "待公布"
+    
+    def _format_field(self, field_value: Any) -> str:
+        """
+        格式化字段值，处理空值和特殊标记
+        
+        Args:
+            field_value: 字段值
+            
+        Returns:
+            str: 格式化的字段值
+        """
+        if field_value is None:
+            return "数据未录入"
+        
+        if isinstance(field_value, str):
+            stripped = field_value.strip()
+            # 检查是否是空值标记
+            if stripped in ['\\N', 'NULL', '', '-', 'N/A']:
+                return "数据未录入"
+            return stripped
+        
+        return str(field_value)
 
     def _create_empty_result(self, reason: str) -> FieldExtractionResult:
         """
