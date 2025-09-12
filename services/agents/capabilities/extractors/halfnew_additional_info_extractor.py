@@ -25,21 +25,24 @@ API端点覆盖：
 """
 
 import asyncio
-import json
 import logging
-from typing import Dict, Any, List, Optional
+from typing import Dict, Any
 
 import httpx
+# 使用FieldExtractionResult数据类
+from dataclasses import dataclass
 
 # 创建简化的基础类，不继承BaseFieldExtractor
 class SimpleFieldExtractor:
     """简化的字段提取器基类"""
+
     def __init__(self, extractor_name: str, target_fields: list):
         self.extractor_name = extractor_name
         self.target_fields = target_fields
 
-# 使用FieldExtractionResult数据类
-from dataclasses import dataclass
+
+
+
 
 @dataclass
 class FieldExtractionResult:
@@ -50,6 +53,7 @@ class FieldExtractionResult:
     fields_count: int = 0
     error_message: str = None
     metadata: Dict[str, Any] = None
+
 
 logger = logging.getLogger(__name__)
 
@@ -70,18 +74,14 @@ class HalfNewAdditionalInfoExtractor(SimpleFieldExtractor):
 
     def __init__(self, api_base_url: str = "http://localhost:6666"):
         # 定义ETNet API提供的额外信息字段
-        target_fields = [
-            # 基础股票信息
-            "集团简介", "主要业务", "业绩表现", "财务数据", 
-            "公司事件", "重要公告", "股本结构", "股份变化",
-            
+        target_fields = [# 基础股票信息
+            "集团简介", "主要业务", "业绩表现", "财务数据", "公司事件", "重要公告", "股本结构", "股份变化",
+
             # 企业行动数据
-            "股权披露记录", "大股东变动", "配股集资活动", 
-            "融资历史", "公司回购记录", "股份回购",
-            
+            "股权披露记录", "大股东变动", "配股集资活动", "融资历史", "公司回购记录", "股份回购",
+
             # 实时市场信息
-            "最新动态", "市场表现", "交易信息"
-        ]
+            "最新动态", "市场表现", "交易信息"]
 
         super().__init__("半新股额外信息", target_fields)
 
@@ -89,7 +89,7 @@ class HalfNewAdditionalInfoExtractor(SimpleFieldExtractor):
         self.api_base_url = api_base_url.rstrip('/')
         self.timeout = 30  # API超时时间
         self.max_retries = 2  # 最大重试次数
-        
+
         # HTTP客户端
         self.client = httpx.AsyncClient(timeout=self.timeout)
 
@@ -111,50 +111,29 @@ class HalfNewAdditionalInfoExtractor(SimpleFieldExtractor):
 
             # 格式化股票代码（去掉.hk后缀）
             formatted_code = self._format_stock_code_for_api(stock_code)
-            
+
             # 并发调用所有API端点
             additional_fields = await self._fetch_all_api_data(formatted_code)
 
             if not additional_fields:
                 logger.warning(f"ETNet API未获取到{stock_code}的额外信息")
-                return FieldExtractionResult(
-                    success=True,  # 不算失败，只是没有额外数据
-                    extractor_name=self.extractor_name,
-                    extracted_fields={},
-                    fields_count=0,
-                    metadata={
-                        'extraction_method': 'etnet_api',
-                        'api_base_url': self.api_base_url,
-                        'stock_code': formatted_code,
-                        'note': '未获取到额外信息，可能是API暂时不可用'
-                    }
-                )
+                return FieldExtractionResult(success=True,  # 不算失败，只是没有额外数据
+                    extractor_name=self.extractor_name, extracted_fields={}, fields_count=0,
+                    metadata={'extraction_method': 'etnet_api', 'api_base_url': self.api_base_url,
+                        'stock_code': formatted_code, 'note': '未获取到额外信息，可能是API暂时不可用'})
 
             logger.info(f"从ETNet API成功获取{stock_code}的{len(additional_fields)}个额外信息字段")
 
             # 返回结果
-            return FieldExtractionResult(
-                success=True,
-                extractor_name=self.extractor_name,
-                extracted_fields=additional_fields,
-                fields_count=len(additional_fields),
-                metadata={
-                    'extraction_method': 'etnet_api',
-                    'api_base_url': self.api_base_url,
-                    'api_endpoints_called': 7,
-                    'stock_code': formatted_code
-                }
-            )
+            return FieldExtractionResult(success=True, extractor_name=self.extractor_name,
+                extracted_fields=additional_fields, fields_count=len(additional_fields),
+                metadata={'extraction_method': 'etnet_api', 'api_base_url': self.api_base_url,
+                    'api_endpoints_called': 7, 'stock_code': formatted_code})
 
         except Exception as e:
             logger.error(f"半新股额外信息ETNet API提取失败: {e}")
-            return FieldExtractionResult(
-                success=False,
-                extractor_name=self.extractor_name,
-                extracted_fields={},
-                fields_count=0,
-                error_message=f"ETNet API提取异常: {str(e)}"
-            )
+            return FieldExtractionResult(success=False, extractor_name=self.extractor_name, extracted_fields={},
+                fields_count=0, error_message=f"ETNet API提取异常: {str(e)}")
 
     async def _fetch_all_api_data(self, stock_code: str) -> Dict[str, Any]:
         """
@@ -167,15 +146,12 @@ class HalfNewAdditionalInfoExtractor(SimpleFieldExtractor):
             Dict[str, Any]: 整合的额外信息字典
         """
         # 定义7个API端点
-        api_endpoints = {
-            'profile': f'/api/v1/stocks/{stock_code}/profile',
-            'performance': f'/api/v1/stocks/{stock_code}/performance', 
-            'events': f'/api/v1/stocks/{stock_code}/events',
+        api_endpoints = {'profile': f'/api/v1/stocks/{stock_code}/profile',
+            'performance': f'/api/v1/stocks/{stock_code}/performance', 'events': f'/api/v1/stocks/{stock_code}/events',
             'capital': f'/api/v1/stocks/{stock_code}/capital',
             'shareholding_disclosure': f'/api/v1/stocks/{stock_code}/shareholding-disclosure',
             'fundraising': f'/api/v1/stocks/{stock_code}/fundraising',
-            'buyback': f'/api/v1/stocks/{stock_code}/buyback'
-        }
+            'buyback': f'/api/v1/stocks/{stock_code}/buyback'}
 
         # 并发调用所有API
         tasks = []
@@ -185,7 +161,7 @@ class HalfNewAdditionalInfoExtractor(SimpleFieldExtractor):
 
         # 等待所有API调用完成
         results = await asyncio.gather(*tasks, return_exceptions=True)
-        
+
         # 整合所有API结果
         integrated_data = {}
         for i, (endpoint_name, endpoint_path) in enumerate(api_endpoints.items()):
@@ -193,7 +169,7 @@ class HalfNewAdditionalInfoExtractor(SimpleFieldExtractor):
             if isinstance(result, Exception):
                 logger.warning(f"API端点 {endpoint_name} 调用失败: {result}")
                 continue
-                
+
             if result:
                 integrated_data.update(result)
 
@@ -212,17 +188,17 @@ class HalfNewAdditionalInfoExtractor(SimpleFieldExtractor):
         """
         try:
             url = f"{self.api_base_url}{endpoint_path}"
-            
+
             # 发送HTTP请求
             response = await self.client.get(url)
-            
+
             if response.status_code != 200:
                 logger.warning(f"API端点 {endpoint_name} 返回状态码: {response.status_code}")
                 return {}
 
             # 解析JSON响应
             data = response.json()
-            
+
             # 根据端点类型格式化数据
             return self._format_api_response(endpoint_name, data)
 
@@ -242,7 +218,7 @@ class HalfNewAdditionalInfoExtractor(SimpleFieldExtractor):
             Dict[str, Any]: 格式化的数据字典
         """
         formatted_data = {}
-        
+
         try:
             if endpoint_name == 'profile':
                 # 集团简介数据
@@ -250,38 +226,53 @@ class HalfNewAdditionalInfoExtractor(SimpleFieldExtractor):
                     formatted_data['集团简介'] = data['group_profile']
                 if 'main_business' in data:
                     formatted_data['主要业务'] = data['main_business']
-                    
+
             elif endpoint_name == 'performance':
                 # 业绩表现数据
                 if 'performance' in data:
                     formatted_data['业绩表现'] = data['performance']
                 if 'financial_data' in data:
                     formatted_data['财务数据'] = data['financial_data']
-                    
+
             elif endpoint_name == 'events':
                 # 公司事件数据
                 if 'corporate_events' in data:
                     formatted_data['公司事件'] = data['corporate_events']
                 if 'announcements' in data:
                     formatted_data['重要公告'] = data['announcements']
-                    
+
             elif endpoint_name == 'capital':
                 # 股本变化数据
                 if 'share_capital' in data:
                     formatted_data['股本结构'] = data['share_capital']
                 if 'capital_changes' in data:
                     formatted_data['股份变化'] = data['capital_changes']
-                    
+
             elif endpoint_name == 'shareholding_disclosure':
                 # 股权披露数据
                 if 'shareholding_disclosure' in data:
                     disclosure_records = data['shareholding_disclosure']
                     if disclosure_records:
-                        formatted_data['股权披露记录'] = f"共{len(disclosure_records)}条记录"
+                        # 保留完整的股权披露记录结构化数据
+                        formatted_data['股权披露记录'] = {
+                            '记录总数': len(disclosure_records),
+                            '详细记录': disclosure_records,
+                            '数据说明': '包含股东姓名、持股变动、交易价格、持股比例等完整信息'
+                        }
+                        
+                        # 保持向后兼容，提供最新记录摘要
                         if len(disclosure_records) > 0:
                             latest_record = disclosure_records[0]
-                            formatted_data['最新股权变动'] = f"{latest_record.get('date', '')} - {latest_record.get('details', {}).get('shareholder_name', '')}"
-                            
+                            formatted_data['最新股权变动'] = {
+                                '日期': latest_record.get('date', ''),
+                                '股东名称': latest_record.get('shareholder_name', ''),
+                                '披露原因': latest_record.get('disclosure_reason', ''),
+                                '股份变动': latest_record.get('shares_change', ''),
+                                '平均价格': latest_record.get('average_price', ''),
+                                '总持股数': latest_record.get('total_shares_held', ''),
+                                '持股比例': latest_record.get('percentage_held', '')
+                            }
+
             elif endpoint_name == 'fundraising':
                 # 配股集资数据
                 if 'fundraising' in data:
@@ -290,8 +281,9 @@ class HalfNewAdditionalInfoExtractor(SimpleFieldExtractor):
                         formatted_data['配股集资活动'] = f"共{len(fundraising_records)}条记录"
                         if len(fundraising_records) > 0:
                             latest_record = fundraising_records[0]
-                            formatted_data['最新集资活动'] = f"{latest_record.get('date', '')} - {latest_record.get('details', {}).get('fundraising_amount', '')}"
-                            
+                            formatted_data[
+                                '最新集资活动'] = f"{latest_record.get('date', '')} - {latest_record.get('details', {}).get('fundraising_amount', '')}"
+
             elif endpoint_name == 'buyback':
                 # 公司回购数据  
                 if 'buyback' in data:
@@ -318,11 +310,11 @@ class HalfNewAdditionalInfoExtractor(SimpleFieldExtractor):
         """
         # 去除.hk后缀和空格
         code = stock_code.strip().lower().replace('.hk', '')
-        
+
         # 确保是5位数字格式
         if code.isdigit():
             return code.zfill(5)
-            
+
         return code
 
     async def close(self):
@@ -339,12 +331,6 @@ class HalfNewAdditionalInfoExtractor(SimpleFieldExtractor):
         Returns:
             Dict[str, str]: 端点名称到描述的映射
         """
-        return {
-            "profile": "集团简介和主要业务信息",
-            "performance": "业绩表现和财务数据",
-            "events": "公司事件簿和重要公告",
-            "capital": "股本结构和股份变化",
-            "shareholding_disclosure": "股权披露记录",
-            "fundraising": "配股集资活动历史",
-            "buyback": "公司回购记录"
-        }
+        return {"profile": "集团简介和主要业务信息", "performance": "业绩表现和财务数据",
+            "events": "公司事件簿和重要公告", "capital": "股本结构和股份变化",
+            "shareholding_disclosure": "股权披露记录", "fundraising": "配股集资活动历史", "buyback": "公司回购记录"}

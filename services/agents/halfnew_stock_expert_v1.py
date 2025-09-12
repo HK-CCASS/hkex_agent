@@ -19,13 +19,13 @@
 
 import json
 import logging
-from datetime import datetime, date
+from datetime import datetime
 from typing import Dict, Any, Optional, List
 
 from services.agents.base_agent import BaseExpertAgent, AgentRole, AgentCapability, AgentTask
-from services.agents.capabilities.extractors.halfnew_basic_info_extractor import HalfNewBasicInfoExtractor
 from services.agents.capabilities.extractors.halfnew_additional_info_extractor import HalfNewAdditionalInfoExtractor
-from services.llm.siliconflow_chat import SiliconFlowChatClient, ChatMessage
+from services.agents.capabilities.extractors.halfnew_basic_info_extractor import HalfNewBasicInfoExtractor
+from services.llm.siliconflow_chat import SiliconFlowChatClient
 
 logger = logging.getLogger(__name__)
 
@@ -49,13 +49,8 @@ class HalfNewStockExpertV1(BaseExpertAgent):
 
     def __init__(self, llm_client: Optional[SiliconFlowChatClient] = None):
         """初始化半新股分析专家V1"""
-        super().__init__(
-            agent_id="halfnew_stock_expert_v1",
-            role=AgentRole.HALFNEW_STOCK_EXPERT,
-            name="半新股分析专家V1",
-            description="基于双提取器的半新股投资分析引擎",
-            llm_client=llm_client
-        )
+        super().__init__(agent_id="halfnew_stock_expert_v1", role=AgentRole.HALFNEW_STOCK_EXPERT,
+            name="半新股分析专家V1", description="基于双提取器的半新股投资分析引擎", llm_client=llm_client)
 
         # 初始化双提取器
         self.basic_info_extractor = HalfNewBasicInfoExtractor()
@@ -119,29 +114,18 @@ class HalfNewStockExpertV1(BaseExpertAgent):
     @property
     def capabilities(self) -> List[AgentCapability]:
         """返回半新股专家的能力列表"""
-        return [
-            AgentCapability(
-                name="analyze_halfnew_stock_performance",
-                description="分析半新股的市场表现和投资价值，包括估值分析、表现评估等",
-                input_types=["stock_code", "analysis_date"],
-                output_types=["performance_analysis", "valuation_analysis", "investment_recommendation"],
-                dependencies=["clickhouse_database", "etnet_api"]
-            ),
-            AgentCapability(
-                name="assess_halfnew_stock_risk",
-                description="评估半新股的投资风险，包括流动性风险、解锁风险、股权集中度等",
-                input_types=["stock_code", "market_context"],
-                output_types=["risk_assessment", "risk_rating", "risk_mitigation_advice"],
-                dependencies=["clickhouse_database", "etnet_api"]
-            ),
-            AgentCapability(
-                name="comprehensive_halfnew_analysis",
-                description="提供半新股的综合投资分析，整合表现分析和风险评估",
-                input_types=["stock_code", "analysis_date"],
-                output_types=["comprehensive_analysis", "investment_recommendation", "risk_assessment"],
-                dependencies=["clickhouse_database", "etnet_api"]
-            )
-        ]
+        return [AgentCapability(name="analyze_halfnew_stock_performance",
+            description="分析半新股的市场表现和投资价值，包括估值分析、表现评估等",
+            input_types=["stock_code", "analysis_date"],
+            output_types=["performance_analysis", "valuation_analysis", "investment_recommendation"],
+            dependencies=["clickhouse_database", "etnet_api"]), AgentCapability(name="assess_halfnew_stock_risk",
+            description="评估半新股的投资风险，包括流动性风险、解锁风险、股权集中度等",
+            input_types=["stock_code", "market_context"],
+            output_types=["risk_assessment", "risk_rating", "risk_mitigation_advice"],
+            dependencies=["clickhouse_database", "etnet_api"]), AgentCapability(name="comprehensive_halfnew_analysis",
+            description="提供半新股的综合投资分析，整合表现分析和风险评估", input_types=["stock_code", "analysis_date"],
+            output_types=["comprehensive_analysis", "investment_recommendation", "risk_assessment"],
+            dependencies=["clickhouse_database", "etnet_api"])]
 
     @property
     def system_prompt(self) -> str:
@@ -163,7 +147,7 @@ class HalfNewStockExpertV1(BaseExpertAgent):
             input_data = task.input_data
             stock_code = input_data.get("stock_code")
             analysis_date = input_data.get("analysis_date")
-            
+
             if not stock_code:
                 raise ValueError("缺少必要参数：stock_code")
 
@@ -171,35 +155,26 @@ class HalfNewStockExpertV1(BaseExpertAgent):
 
             # 执行双提取器数据获取
             basic_result, additional_result = await self._execute_dual_extractors(stock_code)
-            
+
             # 构建分析上下文
-            analysis_context = {
-                "stock_code": stock_code,
+            analysis_context = {"stock_code": stock_code,
                 "analysis_date": analysis_date or datetime.now().strftime("%Y-%m-%d"),
                 "basic_data": basic_result.extracted_fields if basic_result.success else {},
                 "additional_data": additional_result.extracted_fields if additional_result.success else {},
-                "data_sources": {
-                    "basic_info_source": "ClickHouse halfnew_data表",
+                "data_sources": {"basic_info_source": "ClickHouse halfnew_data表",
                     "additional_info_source": "ETNet股票查询API",
                     "basic_fields_count": basic_result.fields_count if basic_result.success else 0,
-                    "additional_fields_count": additional_result.fields_count if additional_result.success else 0
-                }
-            }
+                    "additional_fields_count": additional_result.fields_count if additional_result.success else 0}}
 
             # 生成LLM分析
             analysis_result = await self._generate_comprehensive_analysis(analysis_context)
-            
+
             # 返回完整结果
-            return {
-                "analysis_result": analysis_result,
-                "data_context": analysis_context,
-                "extraction_summary": {
-                    "basic_extraction_success": basic_result.success,
+            return {"analysis_result": analysis_result, "data_context": analysis_context,
+                "extraction_summary": {"basic_extraction_success": basic_result.success,
                     "additional_extraction_success": additional_result.success,
                     "total_fields_extracted": basic_result.fields_count + additional_result.fields_count,
-                    "extraction_time": datetime.now().isoformat()
-                }
-            }
+                    "extraction_time": datetime.now().isoformat()}}
 
         except Exception as e:
             logger.error(f"半新股分析任务处理失败: {e}")
@@ -216,31 +191,25 @@ class HalfNewStockExpertV1(BaseExpertAgent):
             Tuple: (基础信息结果, 额外信息结果)
         """
         import asyncio
-        
+
         # 并行执行两个提取器
         basic_task = self.basic_info_extractor.extract(stock_code)
         additional_task = self.additional_info_extractor.extract(stock_code)
-        
-        basic_result, additional_result = await asyncio.gather(
-            basic_task, additional_task, return_exceptions=True
-        )
-        
+
+        basic_result, additional_result = await asyncio.gather(basic_task, additional_task, return_exceptions=True)
+
         # 处理异常情况
         if isinstance(basic_result, Exception):
             logger.error(f"基础信息提取异常: {basic_result}")
             from services.agents.capabilities.field_category_extractor import FieldExtractionResult
-            basic_result = FieldExtractionResult(
-                success=False, extractor_name="基础信息", extracted_fields={}, 
-                fields_count=0, error_message=str(basic_result)
-            )
-            
+            basic_result = FieldExtractionResult(success=False, extractor_name="基础信息", extracted_fields={},
+                fields_count=0, error_message=str(basic_result))
+
         if isinstance(additional_result, Exception):
             logger.error(f"额外信息提取异常: {additional_result}")
             from services.agents.capabilities.field_category_extractor import FieldExtractionResult
-            additional_result = FieldExtractionResult(
-                success=False, extractor_name="额外信息", extracted_fields={}, 
-                fields_count=0, error_message=str(additional_result)
-            )
+            additional_result = FieldExtractionResult(success=False, extractor_name="额外信息", extracted_fields={},
+                fields_count=0, error_message=str(additional_result))
 
         return basic_result, additional_result
 
@@ -257,29 +226,24 @@ class HalfNewStockExpertV1(BaseExpertAgent):
         try:
             # 构建分析提示词
             analysis_prompt = self._create_analysis_prompt(context)
-            
+
             # 调用LLM生成分析
             response = await self.chat_with_llm(analysis_prompt)
-            
+
             # 解析LLM响应
             try:
                 analysis_result = json.loads(response)
             except json.JSONDecodeError:
                 # 如果不是JSON格式，包装为文本结果
-                analysis_result = {
-                    "analysis_text": response,
-                    "format": "text",
-                    "note": "LLM返回非JSON格式，已包装为文本结果"
-                }
-            
+                analysis_result = {"analysis_text": response, "format": "text",
+                    "note": "LLM返回非JSON格式，已包装为文本结果"}
+
             return analysis_result
-            
+
         except Exception as e:
             logger.error(f"生成综合分析失败: {e}")
-            return {
-                "error": f"分析生成失败: {str(e)}",
-                "context_available": bool(context.get("basic_data") or context.get("additional_data"))
-            }
+            return {"error": f"分析生成失败: {str(e)}",
+                "context_available": bool(context.get("basic_data") or context.get("additional_data"))}
 
     def _create_analysis_prompt(self, context: Dict[str, Any]) -> str:
         """
@@ -295,7 +259,7 @@ class HalfNewStockExpertV1(BaseExpertAgent):
         analysis_date = context.get("analysis_date", "未知")
         basic_data = context.get("basic_data", {})
         additional_data = context.get("additional_data", {})
-        
+
         prompt = f"""
 请对股票代码 {stock_code} 进行全面的半新股投资分析。
 
@@ -330,15 +294,10 @@ class HalfNewStockExpertV1(BaseExpertAgent):
             Dict[str, Any]: 分析结果
         """
         # 创建分析任务
-        task = AgentTask(
-            title=f"分析半新股 {stock_code}",
+        task = AgentTask(title=f"分析半新股 {stock_code}",
             description=f"对半新股 {stock_code} 进行投资价值和风险评估分析",
-            input_data={
-                "stock_code": stock_code,
-                "analysis_date": analysis_date
-            }
-        )
-        
+            input_data={"stock_code": stock_code, "analysis_date": analysis_date})
+
         # 执行任务
         return await self.process_task(task)
 
