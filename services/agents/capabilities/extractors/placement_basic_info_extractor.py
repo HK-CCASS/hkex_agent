@@ -211,8 +211,7 @@ class PlacementBasicInfoExtractor(BaseFieldExtractor):
                 placing_method,
                 completion_date,
                 status,
-                update_time,
-                rn
+                update_time
             FROM placing_data
             WHERE lowerUTF8(stock_code) IN ({in_list_literal})
             ORDER BY

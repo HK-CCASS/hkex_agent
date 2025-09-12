@@ -224,8 +224,7 @@ class BasicInfoExtractor(BaseFieldExtractor):
                 result_announcement,
                 distribution_date,
                 status,
-                update_time,
-                rn
+                update_time
             FROM rights_data
             WHERE lowerUTF8(stock_code) IN ({in_list_literal})
             ORDER BY 

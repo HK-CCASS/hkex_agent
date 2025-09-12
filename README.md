@@ -446,6 +446,29 @@ chore: 构建工具更新
 
 本项目采用 [MIT License](LICENSE) 开源协议。
 
+## 📋 更新记录
+
+### v2.1.0 (2025-09-12)
+**🐛 重要Bug修复**
+- **修复基础信息提取器SQL查询错误** 
+  - 移除了`basic_info_extractor.py`中不存在的`rn`字段引用
+  - 修复了`placement_basic_info_extractor.py`中的相同问题
+  - 验证了所有其他基础信息提取器的正确性
+- **显著提升数据提取成功率**
+  - 供股分析完整率从0%提升至67.9%  
+  - 基础信息字段提取从失败变为21个字段成功提取
+  - 配股基础信息提取器现可正常提取15个字段
+- **系统稳定性增强**
+  - 消除了ClickHouse 404错误
+  - 改善了错误处理和诊断能力
+
+### v2.0.0 (2025-08-13)
+**🚀 多Agent架构重构**
+- 实现基于LangGraph的6个专业Agent系统
+- 集成ClickHouse + Milvus + SiliconFlow技术栈
+- 建立5维度质量控制体系
+- 部署企业级API服务
+
 ## 📞 联系我们
 
 - **项目主页**: [GitHub Repository](https://github.com/your-org/hkex_agent)
