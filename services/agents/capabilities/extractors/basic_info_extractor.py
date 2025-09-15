@@ -35,8 +35,9 @@ class BasicInfoExtractor(BaseFieldExtractor):
 
     def __init__(self):
         target_fields = ["股票代码", "公司名称", "公告日期", "供股价（港币）", "供股价溢价(折让)文本",
-            "供股价溢价(折让)比例", "供股比例", "现价（港币）", "现价溢价(折让)文本", "现价溢价(折让)比例", "合/拆/红股",
-            "包销商", "除权日", "供股权开始买卖", "供股权结束买卖", "最后付款", "公布结果", "派送日", "状态", ]
+                         "供股价溢价(折让)比例", "供股比例", "现价（港币）", "现价溢价(折让)文本", "现价溢价(折让)比例",
+                         "合/拆/红股", "包销商", "除权日", "供股权开始买卖", "供股权结束买卖", "最后付款", "公布结果",
+                         "派送日", "状态", ]
 
         super().__init__("基础信息", target_fields)
 
@@ -52,45 +53,29 @@ class BasicInfoExtractor(BaseFieldExtractor):
         输出：{'price': '0.334', 'premium_text': '35.77%', 'premium_ratio': '35.77'}
         """
         if not price_str or price_str.strip() == '-':
-            return {
-                'price': '数据未录入',
-                'premium_text': '数据未录入', 
-                'premium_ratio': '数据未录入'
-            }
-        
+            return {'price': '数据未录入', 'premium_text': '数据未录入', 'premium_ratio': '数据未录入'}
+
         try:
             if '/' in price_str:
                 parts = price_str.split('/')
                 price = parts[0].strip()
-                
+
                 # 处理溢价部分 - 可能带括号也可能不带
                 premium_part = parts[1].strip()
                 if premium_part.startswith('(') and premium_part.endswith(')'):
                     premium_part = premium_part[1:-1]  # 去掉括号
-                
+
                 premium_text = premium_part
                 # 提取数字部分作为比例
                 premium_ratio = premium_part.replace('%', '').strip()
-                
-                return {
-                    'price': price,
-                    'premium_text': premium_text,
-                    'premium_ratio': premium_ratio
-                }
+
+                return {'price': price, 'premium_text': premium_text, 'premium_ratio': premium_ratio}
             else:
                 # 只有价格，没有溢价信息
-                return {
-                    'price': price_str.strip(),
-                    'premium_text': '数据未录入',
-                    'premium_ratio': '数据未录入'
-                }
+                return {'price': price_str.strip(), 'premium_text': '数据未录入', 'premium_ratio': '数据未录入'}
         except Exception as e:
             logger.warning(f"价格字段解析失败: {price_str}, 错误: {e}")
-            return {
-                'price': price_str,
-                'premium_text': '解析失败',
-                'premium_ratio': '解析失败'
-            }
+            return {'price': price_str, 'premium_text': '解析失败', 'premium_ratio': '解析失败'}
 
     async def extract(self, stock_code: str, context: Dict[str, Any] = None) -> FieldExtractionResult:
         """
@@ -107,30 +92,30 @@ class BasicInfoExtractor(BaseFieldExtractor):
             if not basic_fields:
                 logger.error(f"ClickHouse中未找到{stock_code}的基础信息")
                 return FieldExtractionResult(success=False, extractor_name=self.extractor_name, extracted_fields={},
-                    fields_count=0, error_message=f"未找到股票代码{stock_code}的基础信息")
+                                             fields_count=0, error_message=f"未找到股票代码{stock_code}的基础信息")
 
             logger.info(f"从ClickHouse成功获取{stock_code}的{len(basic_fields)}个基础信息字段")
 
             # 返回结果
             return FieldExtractionResult(success=True, extractor_name=self.extractor_name,
-                extracted_fields=basic_fields, fields_count=len(basic_fields),
-                metadata={'extraction_method': 'clickhouse_only', 'data_source': 'rights_data',
-                    'total_fields_count': len(basic_fields)})
+                                         extracted_fields=basic_fields, fields_count=len(basic_fields),
+                                         metadata={'extraction_method': 'clickhouse_only', 'data_source': 'rights_data',
+                                                   'total_fields_count': len(basic_fields)})
 
         except Exception as e:
             logger.error(f"基础信息ClickHouse提取失败: {e}")
             return FieldExtractionResult(success=False, extractor_name=self.extractor_name, extracted_fields={},
-                fields_count=0, error_message=f"基础信息提取异常: {str(e)}")
+                                         fields_count=0, error_message=f"基础信息提取异常: {str(e)}")
 
     async def _get_metadata_from_clickhouse(self, stock_code: str) -> Dict[str, str]:
         """从ClickHouse pdf_documents表获取元数据"""
         try:
             # 尝试多种股票代码格式
             search_codes = [stock_code,  # 原格式 "00200"
-                f"{stock_code}.HK",  # 带.HK后缀 "00200.HK"
-                stock_code.lstrip('0'),  # 去前导零 "200"
-                f"{stock_code.lstrip('0')}.HK"  # 去前导零+.HK "200.HK"
-            ]
+                            f"{stock_code}.HK",  # 带.HK后缀 "00200.HK"
+                            stock_code.lstrip('0'),  # 去前导零 "200"
+                            f"{stock_code.lstrip('0')}.HK"  # 去前导零+.HK "200.HK"
+                            ]
 
             for search_code in search_codes:
                 query = f"""
@@ -195,10 +180,7 @@ class BasicInfoExtractor(BaseFieldExtractor):
             # 1) 生成候选代码形式（去重）
             raw = stock_code.strip()
             nozero = raw.lstrip('0') or '0'  # 防止全是0的极端情况
-            candidates = list(dict.fromkeys([
-                f"{raw}.hk", f"{raw}.HK", raw,
-                f"{nozero}.hk", f"{nozero}.HK"
-            ]))
+            candidates = list(dict.fromkeys([f"{raw}.hk", f"{raw}.HK", raw, f"{nozero}.hk", f"{nozero}.HK"]))
             # 统一转小写用于匹配
             candidates_lower = [c.lower() for c in candidates]
 
@@ -285,14 +267,10 @@ class BasicInfoExtractor(BaseFieldExtractor):
             basic_fields.setdefault('创建时间', '数据未录入')  # 新表无此字段
 
             # 5) 补齐所有期望字段（缺失标注“数据未录入”）
-            all_expected_fields = [
-                '股票代码', '公司名称', '公告日期',
-                '供股价（港币）', '供股价溢价(折让)文本', '供股价溢价(折让)比例',
-                '供股比例', '现价（港币）', '现价溢价(折让)文本', '现价溢价(折让)比例',
-                '合/拆/红股', '包销商', '除权日',
-                '供股权开始买卖', '供股权结束买卖', '最后付款', '公布结果', '派送日',
-                '状态', '创建时间', '更新时间'
-            ]
+            all_expected_fields = ['股票代码', '公司名称', '公告日期', '供股价（港币）', '供股价溢价(折让)文本',
+                '供股价溢价(折让)比例', '供股比例', '现价（港币）', '现价溢价(折让)文本', '现价溢价(折让)比例',
+                '合/拆/红股', '包销商', '除权日', '供股权开始买卖', '供股权结束买卖', '最后付款', '公布结果', '派送日',
+                '状态', '创建时间', '更新时间']
             for key in all_expected_fields:
                 basic_fields.setdefault(key, '数据未录入')
 

@@ -59,12 +59,12 @@ class EnhancedVectorSearchTool:
         EnhancedSearchResult]:
         """
         增强版检索v3：ClickHouse预过滤 + Milvus智能搜索
-        
+
         v3增强功能：
         - 时间感知：publish_date精确时间过滤
         - 质量优先：importance_score智能排序
         - 多维度过滤：结合ClickHouse元数据和Milvus向量相似度
-        
+
         Args:
             query: 查询文本
             stock_code: 股票代码过滤
@@ -74,11 +74,19 @@ class EnhancedVectorSearchTool:
             quality_filter: 是否启用质量过滤
             score_threshold: 向量相似度阈值
             importance_threshold: 重要性评分阈值（0-1）
-            
+
         Returns:
             增强检索结果列表，按综合评分排序
         """
         try:
+            # 确保向量搜索工具已连接
+            if not hasattr(self.vector_tool, 'collection') or not self.vector_tool.collection:
+                logger.info("向量搜索工具未连接，正在建立连接...")
+                connect_result = await self.vector_tool.connect()
+                if not connect_result:
+                    logger.error("向量搜索工具连接失败")
+                    return []
+
             logger.info(f"开始增强检索: '{query}' (股票={stock_code}, 类型={document_types})")
 
             # 1. ClickHouse预过滤获取候选文档
@@ -256,10 +264,9 @@ class EnhancedVectorSearchTool:
                 score += 0.5
 
             # 检查类型匹配
-            doc_type = doc_metadata.get('document_type', '').lower()
             doc_category = doc_metadata.get('document_category', '').lower()
 
-            if any(word in doc_type or word in doc_category for word in query_lower.split()):
+            if any(word in doc_category for word in query_lower.split()):
                 score += 0.3
 
             # 检查公司名匹配
