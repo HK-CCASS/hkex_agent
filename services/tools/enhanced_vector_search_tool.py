@@ -91,7 +91,8 @@ class EnhancedVectorSearchTool:
 
             # 1. ClickHouse预过滤获取候选文档
             candidate_docs = await self._get_candidate_documents(stock_code=stock_code, document_types=document_types,
-                date_range_months=date_range_months, quality_filter=quality_filter)
+                                                                 date_range_months=date_range_months,
+                                                                 quality_filter=quality_filter)
 
             if not candidate_docs:
                 logger.warning("未找到符合条件的候选文档")
@@ -108,8 +109,9 @@ class EnhancedVectorSearchTool:
                 milvus_filters["importance_score"] = importance_threshold
 
             vector_results = await self.vector_tool.semantic_search(query=query, top_k=min(top_k * 3, 500),
-                # 大幅增加结果数量，最多200个
-                score_threshold=score_threshold, filters=milvus_filters)
+                                                                    # 大幅增加结果数量，最多200个
+                                                                    score_threshold=score_threshold,
+                                                                    filters=milvus_filters)
 
             if not vector_results:
                 logger.warning("向量搜索无结果")
@@ -143,14 +145,15 @@ class EnhancedVectorSearchTool:
 
             # 获取候选文档 - 大幅扩大候选范围
             candidates = await self.ch_storage.get_candidate_documents(stock_code=stock_code,
-                document_types=document_types, date_from=date_from, limit=500  # 大幅增加候选文档数量到200
-            )
+                                                                       document_types=document_types,
+                                                                       date_from=date_from, limit=500  # 大幅增加候选文档数量到200
+                                                                       )
 
             if quality_filter:
                 # 极大放宽质量过滤：优先恢复搜索功能
                 candidates = [doc for doc in candidates if
-                    doc.get('chunks_count', 0) >= 0 and doc.get('vectors_count', 0) >= 0  # 几乎不过滤
-                ]
+                              doc.get('chunks_count', 0) >= 0 and doc.get('vectors_count', 0) >= 0  # 几乎不过滤
+                              ]
 
             return candidates
 
@@ -174,8 +177,8 @@ class EnhancedVectorSearchTool:
             relevance_score = self._calculate_relevance_score(result, enhanced_metadata, query)
 
             enhanced_result = EnhancedSearchResult(id=result.id, score=result.score, content=result.content,
-                metadata=result.metadata, enhanced_metadata=enhanced_metadata, distance=result.distance,
-                relevance_score=relevance_score)
+                                                   metadata=result.metadata, enhanced_metadata=enhanced_metadata,
+                                                   distance=result.distance, relevance_score=relevance_score)
 
             enhanced_results.append(enhanced_result)
 
@@ -293,16 +296,15 @@ class EnhancedVectorSearchTool:
             top_k: 返回结果数量
         """
         # 业务类型映射
-        type_mapping = {'rights_issue': ['供股', '配股', '增发'], 'placement': ['配股', '配售'],
-            'consolidation': ['合股', '并股'], 'dividend': ['分红', '股息', '派息'],
-            'general_meeting': ['股东大会', '股东周年大会']}
+        type_mapping = {'rights_issue': ['供股', '配股', '供股结果',"认购","采纳"], 'placement': ['配股', '配售','配发','一般性授权'],
+                        'consolidation': ['合股', '并股','资本重组'], 'dividend': ['分红', '股息', '派息']}
 
         document_types = type_mapping.get(business_type, [])
 
         return await self.enhanced_search(query=business_query, stock_code=stock_code, document_types=document_types,
-            date_range_months=12,  # 业务查询扩大时间范围
-            top_k=top_k, quality_filter=True, score_threshold=0.4  # 提高阈值确保质量
-        )
+                                          date_range_months=36,  # 业务查询扩大时间范围
+                                          top_k=top_k, quality_filter=True, score_threshold=0.4  # 提高阈值确保质量
+                                          )
 
     async def compare_search_performance(self, test_queries: List[str], stock_code: str = None):
         """对比增强检索vs普通检索的性能"""
@@ -311,8 +313,8 @@ class EnhancedVectorSearchTool:
         for query in test_queries:
             # 普通检索
             start_time = asyncio.get_event_loop().time()
-            normal_results = await self.vector_tool.semantic_search(query=query, top_k=10,
-                filters={"stock_code": stock_code} if stock_code else None)
+            normal_results = await self.vector_tool.semantic_search(query=query, top_k=10, filters={
+                "stock_code": stock_code} if stock_code else None)
             normal_time = asyncio.get_event_loop().time() - start_time
 
             # 增强检索
@@ -322,8 +324,8 @@ class EnhancedVectorSearchTool:
 
             comparison_results.append(
                 {'query': query, 'normal_results': len(normal_results), 'enhanced_results': len(enhanced_results),
-                    'normal_time': normal_time, 'enhanced_time': enhanced_time,
-                    'time_overhead': enhanced_time - normal_time})
+                 'normal_time': normal_time, 'enhanced_time': enhanced_time,
+                 'time_overhead': enhanced_time - normal_time})
 
         return comparison_results
 
@@ -396,14 +398,11 @@ class EnhancedVectorSearchTool:
             logger.warning(f"计算时间新鲜度失败: {e}")
             return 0.3
 
-    async def enhanced_search_with_rerank(self, query: str, stock_code: str = None, 
-                                        document_types: List[str] = None,
-                                        date_range_months: int = 6, top_k: int = 10, 
-                                        quality_filter: bool = True,
-                                        score_threshold: float = 0.3, 
-                                        importance_threshold: float = 0.0,
-                                        enable_rerank: bool = None,
-                                        candidate_limit: int = None) -> List[EnhancedSearchResult]:
+    async def enhanced_search_with_rerank(self, query: str, stock_code: str = None, document_types: List[str] = None,
+                                          date_range_months: int = 6, top_k: int = 10, quality_filter: bool = True,
+                                          score_threshold: float = 0.3, importance_threshold: float = 0.0,
+                                          enable_rerank: bool = None, candidate_limit: int = None) -> List[
+        EnhancedSearchResult]:
         """
         带重排功能的增强检索
         
@@ -434,64 +433,59 @@ class EnhancedVectorSearchTool:
             from config.settings import settings
             enable_rerank = enable_rerank if enable_rerank is not None else settings.enable_reranking
             candidate_limit = candidate_limit if candidate_limit is not None else settings.rerank_candidate_limit
-            
+
             logger.info(f"开始重排增强检索: '{query}' (股票={stock_code}, 重排={'开启' if enable_rerank else '关闭'})")
-            
+
             # 如果未启用重排，回退到普通增强检索
             if not enable_rerank:
                 logger.info("重排功能未启用，使用普通增强检索")
-                return await self.enhanced_search(
-                    query=query, stock_code=stock_code, document_types=document_types,
+                return await self.enhanced_search(query=query, stock_code=stock_code, document_types=document_types,
                     date_range_months=date_range_months, top_k=top_k, quality_filter=quality_filter,
-                    score_threshold=score_threshold, importance_threshold=importance_threshold
-                )
-            
+                    score_threshold=score_threshold, importance_threshold=importance_threshold)
+
             # 1. 获取候选文档（比最终需要的数量多，为重排提供足够选择空间）
             extended_top_k = min(candidate_limit, top_k * 20)  # 5倍候选数量，但不超过限制
-            
-            initial_results = await self.enhanced_search(
-                query=query, stock_code=stock_code, document_types=document_types,
-                date_range_months=date_range_months, top_k=extended_top_k, 
-                quality_filter=quality_filter,
-                score_threshold=score_threshold, importance_threshold=importance_threshold
-            )
-            
+
+            initial_results = await self.enhanced_search(query=query, stock_code=stock_code,
+                document_types=document_types, date_range_months=date_range_months, top_k=extended_top_k,
+                quality_filter=quality_filter, score_threshold=score_threshold,
+                importance_threshold=importance_threshold)
+
             if not initial_results:
                 logger.warning("初步检索无结果，无法进行重排")
                 return []
-            
+
             # 用户要求：所有候选结果都必须进行重排，无论数量多少
             # 移除原有的数量判断条件，确保始终执行重排
-            
+
             # 2. 执行重排
             logger.info(f"对{len(initial_results)}个候选结果进行重排（强制执行）")
             reranked_results = await self._perform_reranking(query, initial_results)
-            
+
             # 3. 智能分数融合
             final_results = self._apply_score_fusion(reranked_results)
-            
+
             # 4. 按最终分数排序并返回top_k
             final_results.sort(key=lambda x: x.final_score, reverse=True)
             final_results = final_results[:top_k]
-            
+
             logger.info(f"重排增强检索完成: {len(final_results)}个最终结果")
             return final_results
-            
+
         except Exception as e:
             logger.error(f"重排增强检索失败: {e}")
             # 降级到普通增强检索
             logger.info("降级到普通增强检索")
             try:
-                return await self.enhanced_search(
-                    query=query, stock_code=stock_code, document_types=document_types,
+                return await self.enhanced_search(query=query, stock_code=stock_code, document_types=document_types,
                     date_range_months=date_range_months, top_k=top_k, quality_filter=quality_filter,
-                    score_threshold=score_threshold, importance_threshold=importance_threshold
-                )
+                    score_threshold=score_threshold, importance_threshold=importance_threshold)
             except Exception as fallback_error:
                 logger.error(f"降级检索也失败: {fallback_error}")
                 return []
 
-    async def _perform_reranking(self, query: str, candidates: List[EnhancedSearchResult]) -> List[EnhancedSearchResult]:
+    async def _perform_reranking(self, query: str, candidates: List[EnhancedSearchResult]) -> List[
+        EnhancedSearchResult]:
         """
         执行重排操作
         
@@ -509,14 +503,14 @@ class EnhancedVectorSearchTool:
                 for candidate in candidates:
                     candidate.rerank_score = candidate.score
                 return candidates
-            
+
             if not candidates:
                 return candidates
-            
+
             # 准备重排输入 - 清理和验证文档内容
             valid_documents = []
             valid_indices = []
-            
+
             for i, result in enumerate(candidates):
                 content = result.content
                 if content and isinstance(content, str) and content.strip():
@@ -529,20 +523,20 @@ class EnhancedVectorSearchTool:
                         logger.warning(f"候选文档{i}清理后内容无效，跳过重排")
                 else:
                     logger.warning(f"候选文档{i}内容无效，跳过重排")
-            
+
             if not valid_documents:
                 logger.warning("所有候选文档无效，跳过重排")
                 for candidate in candidates:
                     candidate.rerank_score = candidate.score
                 return candidates
-            
+
             # 限制重排文档数量，避免API超限（降低限制提高稳定性）
             max_rerank_docs = 50  # 降低最大重排文档数以提高稳定性
             if len(valid_documents) > max_rerank_docs:
                 logger.info(f"文档数量({len(valid_documents)})超过限制，只重排前{max_rerank_docs}个")
                 valid_documents = valid_documents[:max_rerank_docs]
                 valid_indices = valid_indices[:max_rerank_docs]
-            
+
             # 调用重排API（增强参数验证）
             clean_query = self._clean_query_for_rerank(query)
             if not clean_query:
@@ -550,23 +544,20 @@ class EnhancedVectorSearchTool:
                 for candidate in candidates:
                     candidate.rerank_score = candidate.score
                 return candidates
-            
+
             # 限制top_k参数，避免API错误
             effective_top_k = min(len(valid_documents), 100)  # 限制最大返回数量
-            
-            rerank_results = await self.rerank_client.rerank_documents(
-                query=clean_query, 
-                documents=valid_documents,
-                top_k=effective_top_k
-            )
-            
+
+            rerank_results = await self.rerank_client.rerank_documents(query=clean_query, documents=valid_documents,
+                top_k=effective_top_k)
+
             # 创建重排分数映射
             rerank_score_map = {}
             for result in rerank_results:
                 if result.index < len(valid_indices):
                     original_index = valid_indices[result.index]
                     rerank_score_map[original_index] = result.relevance_score
-            
+
             # 更新候选结果的重排分数
             for i, candidate in enumerate(candidates):
                 if i in rerank_score_map:
@@ -574,17 +565,17 @@ class EnhancedVectorSearchTool:
                 else:
                     # 未重排的文档使用原始分数
                     candidate.rerank_score = candidate.score
-            
+
             logger.info(f"重排完成: 处理{len(valid_documents)}/{len(candidates)}个文档")
             return candidates
-            
+
         except Exception as e:
             logger.error(f"重排操作失败: {e}")
             # 重排失败时，设置默认重排分数为向量相似度分数
             for candidate in candidates:
                 candidate.rerank_score = candidate.score
             return candidates
-    
+
     def _clean_document_for_rerank(self, content: str) -> str:
         """
         清理文档内容以适配重排API
@@ -597,18 +588,18 @@ class EnhancedVectorSearchTool:
         """
         if not content or not isinstance(content, str):
             return ""
-        
+
         try:
             # 1. 基础清理
             cleaned = content.strip()
-            
+
             # 2. 移除控制字符（但保留换行符和制表符）
             import re
             cleaned = re.sub(r'[\x00-\x08\x0b\x0c\x0e-\x1f\x7f-\x9f]', '', cleaned)
-            
+
             # 3. 规范化空白字符
             cleaned = re.sub(r'\s+', ' ', cleaned)
-            
+
             # 4. 限制文档长度（重排API通常有长度限制）
             max_length = 2000  # 降低长度限制
             if len(cleaned) > max_length:
@@ -619,23 +610,23 @@ class EnhancedVectorSearchTool:
                     cleaned = truncated[:last_period + 1]
                 else:
                     cleaned = truncated
-            
+
             # 5. 验证最终内容
             if len(cleaned.strip()) < 10:  # 内容太短
                 logger.debug(f"文档清理后内容太短: {len(cleaned.strip())}字符")
                 return ""
-                
+
             # 6. 检查是否包含有效的中文或英文内容
             if not re.search(r'[\u4e00-\u9fff\w]', cleaned):
                 logger.debug("文档清理后无有效文本内容")
                 return ""
-            
+
             return cleaned
-            
+
         except Exception as e:
             logger.warning(f"文档清理失败: {e}")
             return ""
-    
+
     def _clean_query_for_rerank(self, query: str) -> str:
         """
         清理查询字符串以适配重排API
@@ -648,30 +639,30 @@ class EnhancedVectorSearchTool:
         """
         if not query or not isinstance(query, str):
             return ""
-        
+
         try:
             # 1. 基础清理
             cleaned = query.strip()
-            
+
             # 2. 移除控制字符
             import re
             cleaned = re.sub(r'[\x00-\x08\x0b\x0c\x0e-\x1f\x7f-\x9f]', '', cleaned)
-            
+
             # 3. 规范化空白字符
             cleaned = re.sub(r'\s+', ' ', cleaned)
-            
+
             # 4. 限制查询长度
             max_query_length = 500
             if len(cleaned) > max_query_length:
                 cleaned = cleaned[:max_query_length].strip()
-            
+
             # 5. 验证查询有效性
             if len(cleaned.strip()) < 2:
                 logger.debug(f"查询清理后太短: '{cleaned}'")
                 return ""
-            
+
             return cleaned
-            
+
         except Exception as e:
             logger.warning(f"查询清理失败: {e}")
             return ""
@@ -692,28 +683,25 @@ class EnhancedVectorSearchTool:
         """
         try:
             from config.settings import settings
-            
+
             # 获取权重配置
             rerank_weight = settings.rerank_score_weight  # 默认0.7
             vector_weight = 1.0 - rerank_weight  # 默认0.3
-            
+
             for result in results:
                 # 确保重排分数存在
                 if result.rerank_score is None:
                     result.rerank_score = result.score
-                
+
                 # 计算融合分数
-                result.final_score = (
-                    result.rerank_score * rerank_weight + 
-                    result.score * vector_weight
-                )
-                
+                result.final_score = (result.rerank_score * rerank_weight + result.score * vector_weight)
+
                 # 确保分数在合理范围内
                 result.final_score = max(0.0, min(1.0, result.final_score))
-            
+
             logger.debug(f"分数融合完成: 重排权重={rerank_weight}, 向量权重={vector_weight}")
             return results
-            
+
         except Exception as e:
             logger.error(f"分数融合失败: {e}")
             # 融合失败时，使用重排分数作为最终分数
@@ -733,47 +721,36 @@ class EnhancedVectorSearchTool:
             性能对比结果
         """
         comparison_results = []
-        
+
         for query in test_queries:
             try:
                 # 不使用重排的结果
                 start_time = asyncio.get_event_loop().time()
-                normal_results = await self.enhanced_search(
-                    query=query, stock_code=stock_code, top_k=10
-                )
+                normal_results = await self.enhanced_search(query=query, stock_code=stock_code, top_k=10)
                 normal_time = asyncio.get_event_loop().time() - start_time
-                
+
                 # 使用重排的结果
                 start_time = asyncio.get_event_loop().time()
-                rerank_results = await self.enhanced_search_with_rerank(
-                    query=query, stock_code=stock_code, top_k=10, enable_rerank=True
-                )
+                rerank_results = await self.enhanced_search_with_rerank(query=query, stock_code=stock_code, top_k=10,
+                    enable_rerank=True)
                 rerank_time = asyncio.get_event_loop().time() - start_time
-                
+
                 # 分析结果质量差异
                 quality_improvement = self._analyze_quality_improvement(normal_results, rerank_results)
-                
-                comparison_results.append({
-                    'query': query,
-                    'normal_count': len(normal_results),
-                    'rerank_count': len(rerank_results),
-                    'normal_time': normal_time,
-                    'rerank_time': rerank_time,
-                    'time_overhead': rerank_time - normal_time,
-                    'quality_improvement': quality_improvement
-                })
-                
+
+                comparison_results.append(
+                    {'query': query, 'normal_count': len(normal_results), 'rerank_count': len(rerank_results),
+                        'normal_time': normal_time, 'rerank_time': rerank_time,
+                        'time_overhead': rerank_time - normal_time, 'quality_improvement': quality_improvement})
+
             except Exception as e:
                 logger.error(f"性能对比失败 (查询: {query}): {e}")
-                comparison_results.append({
-                    'query': query,
-                    'error': str(e)
-                })
-        
+                comparison_results.append({'query': query, 'error': str(e)})
+
         return comparison_results
 
-    def _analyze_quality_improvement(self, normal_results: List[EnhancedSearchResult], 
-                                   rerank_results: List[EnhancedSearchResult]) -> Dict[str, Any]:
+    def _analyze_quality_improvement(self, normal_results: List[EnhancedSearchResult],
+                                     rerank_results: List[EnhancedSearchResult]) -> Dict[str, Any]:
         """
         分析重排后的质量改进
         
@@ -787,26 +764,22 @@ class EnhancedVectorSearchTool:
         try:
             if not normal_results or not rerank_results:
                 return {"improvement": 0.0, "analysis": "无足够结果进行对比"}
-            
+
             # 计算平均分数提升
             normal_avg_score = sum(r.relevance_score for r in normal_results) / len(normal_results)
             rerank_avg_score = sum(r.final_score for r in rerank_results) / len(rerank_results)
-            
+
             score_improvement = rerank_avg_score - normal_avg_score
-            
+
             # 计算排序一致性（Top-3）
             top3_normal = [r.id for r in normal_results[:3]]
             top3_rerank = [r.id for r in rerank_results[:3]]
             consistency = len(set(top3_normal) & set(top3_rerank)) / 3.0
-            
-            return {
-                "score_improvement": score_improvement,
-                "avg_normal_score": normal_avg_score,
-                "avg_rerank_score": rerank_avg_score,
-                "top3_consistency": consistency,
-                "analysis": f"重排后平均分数{'提升' if score_improvement > 0 else '下降'}{abs(score_improvement):.3f}"
-            }
-            
+
+            return {"score_improvement": score_improvement, "avg_normal_score": normal_avg_score,
+                "avg_rerank_score": rerank_avg_score, "top3_consistency": consistency,
+                "analysis": f"重排后平均分数{'提升' if score_improvement > 0 else '下降'}{abs(score_improvement):.3f}"}
+
         except Exception as e:
             logger.error(f"质量分析失败: {e}")
             return {"improvement": 0.0, "analysis": f"分析失败: {e}"}

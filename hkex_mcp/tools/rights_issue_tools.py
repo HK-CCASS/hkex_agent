@@ -53,7 +53,7 @@ class RightsIssueTools:
 
         # 完整供股分析工具
         analyze_rights_issue_tool = ToolInfo(name="analyze_rights_issue",
-                                             description="分析港股企业供股行动，提供全面的财务分析和投资建议",
+                                             description="提取港股企业供股行动的完整字段数据（基础信息+专业字段组，不生成投资建议）",
                                              parameters=[{"name": "stock_code", "type": "string",
                                                           "description": "港股代码（例如：00700, 01810）",
                                                           "required": True}, {"name": "company_name", "type": "string",
@@ -61,8 +61,8 @@ class RightsIssueTools:
                                                                               "required": False},
                                                  {"name": "announcement_date", "type": "string",
                                                   "description": "公告日期（可选，格式：YYYY-MM-DD）", "required": False}],
-                                             handler=self._analyze_rights_issue, category="rights_issue",
-                                             tags=["供股分析", "财务分析", "投资建议"], version="2.0.0")
+                                             handler=self._analyze_rights_issue, category="data_extraction",
+                                             tags=["供股字段", "数据提取", "字段抽取"], version="2.0.0")
 
         # 注册工具
         tools = [analyze_rights_issue_tool]
@@ -78,14 +78,14 @@ class RightsIssueTools:
 
     async def _analyze_rights_issue(self, stock_code: str, company_name: Optional[str] = None,
                                     announcement_date: Optional[str] = None) -> Dict[str, Any]:
-        """完整供股分析"""
+        """供股字段数据提取"""
         await self._ensure_initialized()
 
         try:
-            logger.info(f"开始分析供股: {stock_code}")
+            logger.info(f"开始提取供股字段: {stock_code}")
             start_time = datetime.now()
 
-            # 调用供股专家V2进行分析
+            # 调用供股专家V2进行字段提取
             result = await self.expert.analyze_rights_issue_v2(stock_code=stock_code, company_name=company_name,
                                                                announcement_date=announcement_date)
 
@@ -102,11 +102,11 @@ class RightsIssueTools:
 
             formatted_result["execution_time"] = f"{execution_time:.2f}s"
 
-            logger.info(f"供股分析完成: {stock_code}, 用时: {execution_time:.2f}秒")
+            logger.info(f"供股字段提取完成: {stock_code}, 用时: {execution_time:.2f}秒")
             return formatted_result
 
         except Exception as e:
-            logger.error(f"供股分析失败: {stock_code}, 错误: {e}")
+            logger.error(f"供股字段提取失败: {stock_code}, 错误: {e}")
             return MCPResponseFormatter.format_error_response(e, "analyze_rights_issue", {"stock_code": stock_code})
 
     async def _ensure_initialized(self) -> None:

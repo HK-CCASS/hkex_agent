@@ -80,7 +80,7 @@ class ConsolidationExpertTools:
             >>> print(result["analysis_report"]["investment_recommendation"])
         """
         try:
-            logger.info(f"开始合股分析: {stock_code}")
+            logger.info(f"开始提取合股字段: {stock_code}")
             
             # 验证股票代码格式
             if not self._validate_stock_code(stock_code):
@@ -109,7 +109,7 @@ class ConsolidationExpertTools:
             
             # 处理结果
             if result.get("error"):
-                logger.error(f"合股分析失败: {result.get('error_message')}")
+                logger.error(f"合股字段提取失败: {stock_code}, 错误: {e}"))
                 return result
             
             # 构建返回结果 - 适配新的报告格式
@@ -158,7 +158,7 @@ class ConsolidationExpertTools:
                     "潜在风险": all_fields.get("潜在风险", "")
                 }
             
-            logger.info(f"合股分析完成: {stock_code}")
+            logger.info(f"合股字段提取完成: {stock_code}, 用时: {execution_time:.2f}秒"))
             return response
             
         except Exception as e:
@@ -233,7 +233,7 @@ class ConsolidationExpertTools:
             }
             
         except Exception as e:
-            logger.error(f"批量合股分析失败: {e}")
+            logger.error(f"合股字段提取失败: {stock_code}, 错误: {e}"))
             return {
                 "error": True,
                 "error_message": f"批量分析失败: {str(e)}",

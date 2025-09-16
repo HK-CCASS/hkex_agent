@@ -53,7 +53,7 @@ class PlacementExpertTools:
 
         # 完整配售分析工具
         analyze_placement_tool = ToolInfo(name="analyze_placement",
-                                          description="分析港股企业配售行动，提供全面的财务分析和投资建议",
+                                          description="提取配股企业行动的完整字段数据（基础信息+专业字段组，不生成投资建议）",
                                           parameters=[{"name": "stock_code", "type": "string",
                                                        "description": "港股代码（例如：00700, 01810）",
                                                        "required": True}, {"name": "company_name", "type": "string",
@@ -62,7 +62,7 @@ class PlacementExpertTools:
                                                       {"name": "announcement_date", "type": "string",
                                                        "description": "公告日期（可选，格式：YYYY-MM-DD）", "required": False}],
                                           handler=self._analyze_placement, category="placement",
-                                          tags=["配售分析", "财务分析", "投资建议"], version="1.0.0")
+                                          tags=["配股字段", "数据提取", "字段抽取"], version="1.0.0")
 
         # 注册工具
         tools = [analyze_placement_tool]
@@ -78,11 +78,11 @@ class PlacementExpertTools:
 
     async def _analyze_placement(self, stock_code: str, company_name: Optional[str] = None,
                                 announcement_date: Optional[str] = None) -> Dict[str, Any]:
-        """完整配售分析"""
+        """配股字段数据提取"""
         await self._ensure_initialized()
 
         try:
-            logger.info(f"开始分析配售: {stock_code}")
+            logger.info(f"开始提取配股字段: {stock_code}")
             start_time = datetime.now()
 
             # 调用配售专家V1进行分析
@@ -102,11 +102,11 @@ class PlacementExpertTools:
 
             formatted_result["execution_time"] = f"{execution_time:.2f}s"
 
-            logger.info(f"配售分析完成: {stock_code}, 用时: {execution_time:.2f}秒")
+            logger.info(f"配股字段提取完成: {stock_code}, 用时: {execution_time:.2f}秒"))
             return formatted_result
 
         except Exception as e:
-            logger.error(f"配售分析失败: {stock_code}, 错误: {e}")
+            logger.error(f"配股字段提取失败: {stock_code}, 错误: {e}"))
             return MCPResponseFormatter.format_error_response(e, "analyze_placement", {"stock_code": stock_code})
 
     async def _ensure_initialized(self) -> None:

@@ -90,35 +90,62 @@ class MCPResponseFormatter:
     @staticmethod
     def format_analysis_result(
         analysis_data: Dict[str, Any],
-        tool_name: str = "rights_issue_analysis",
+        tool_name: str = "analysis",
         include_summary: bool = True
     ) -> Dict[str, Any]:
         """
-        格式化供股分析结果
+        格式化企业行动分析结果（支持所有agent类型的极简版字段数据）
         
         Args:
-            analysis_data: 分析数据
-            tool_name: 工具名称
+            analysis_data: 分析数据（支持新的极简格式）
+            tool_name: 工具名称 (analyze_rights_issue, analyze_placement, etc.)
             include_summary: 是否包含摘要
             
         Returns:
             格式化的分析结果
         """
-        # 提取关键信息
-        basic_info = analysis_data.get("extraction_results", {}).get("basic_info", {})
-        analysis_report = analysis_data.get("analysis_report", {})
-        performance_metrics = analysis_data.get("performance_metrics", {})
+        # 兼容新的极简格式和旧的完整格式
+        if "basic_info" in analysis_data and "professional_fields" in analysis_data:
+            # 新的极简格式：直接包含basic_info和professional_fields
+            basic_info = analysis_data.get("basic_info", {})
+            professional_fields = analysis_data.get("professional_fields", {})
+            analysis_report = {}  # 极简版无分析报告
+            performance_metrics = {}  # 极简版无性能指标
+        else:
+            # 旧的完整格式：保持向后兼容
+            basic_info = analysis_data.get("extraction_results", {}).get("basic_info", {})
+            professional_fields = analysis_data.get("extraction_results", {}).get("professional_fields", {})
+            analysis_report = analysis_data.get("analysis_report", {})
+            performance_metrics = analysis_data.get("performance_metrics", {})
+        
+        # 根据工具名称确定分析类型
+        analysis_type_map = {
+            "analyze_rights_issue": "rights_issue_fields",
+            "analyze_placement": "placement_fields", 
+            "analyze_consolidation": "consolidation_fields",
+            "analyze_stock_split": "stock_split_fields",
+            "analyze_halfnew_stock": "halfnew_stock_fields"
+        }
+        analysis_type = analysis_type_map.get(tool_name, "corporate_action_fields")
         
         # 构建格式化结果
         formatted_result = {
-            "analysis_type": "rights_issue",
+            "analysis_type": analysis_type,
             "tool_name": tool_name,
             "timestamp": datetime.now().isoformat(),
-            "data": analysis_data
+            "data": {
+                "basic_info": basic_info,
+                "professional_fields": professional_fields
+            }
         }
         
         # 添加摘要信息
         if include_summary:
+            # 计算字段统计
+            basic_fields_count = len(basic_info)
+            professional_fields_count = sum(len(fields) for fields in professional_fields.values())
+            total_fields = basic_fields_count + professional_fields_count
+            
             summary = {
                 "stock_code": basic_info.get("股票代码", "N/A"),
                 "company_name": basic_info.get("公司名称", "N/A"),
@@ -126,11 +153,21 @@ class MCPResponseFormatter:
                 "rights_ratio": basic_info.get("供股比例", "N/A"),
                 "rights_price": basic_info.get("供股价（港币）", "N/A"),
                 "status": basic_info.get("状态", "N/A"),
-                "completeness_rate": performance_metrics.get("completeness_rate", 0),
-                "analysis_duration": performance_metrics.get("analysis_duration", 0)
+                "field_statistics": {
+                    "basic_fields": basic_fields_count,
+                    "professional_field_groups": len(professional_fields),
+                    "total_professional_fields": professional_fields_count,
+                    "total_fields": total_fields
+                },
+                "data_type": "fields_only"  # 标识这是纯字段数据
             }
             
-            # 添加投资建议摘要
+            # 如果有旧格式的性能指标，也包含进来
+            if performance_metrics:
+                summary["completeness_rate"] = performance_metrics.get("completeness_rate", 0)
+                summary["analysis_duration"] = performance_metrics.get("analysis_duration", 0)
+            
+            # 如果有投资建议（向后兼容），也包含进来
             if analysis_report.get("investment_recommendation"):
                 summary["investment_advice"] = MCPResponseFormatter._extract_key_points(
                     analysis_report["investment_recommendation"]

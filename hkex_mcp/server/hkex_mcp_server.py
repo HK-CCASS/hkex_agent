@@ -33,9 +33,12 @@ class HKEXMCPServer:
     """
     HKEX Agent MCP服务器
 
-    提供港交所智能分析代理的MCP服务，支持：
-    - Rights Issue Expert V2分析工具
-    - Placement Expert V1分析工具
+    提供港交所企业行动字段提取的MCP服务，支持：
+    - Rights Issue Expert V2字段提取工具
+    - Placement Expert V1字段提取工具
+    - Consolidation Expert V1字段提取工具
+    - Stock Split Expert V1字段提取工具
+    - Half New Stock Expert V1字段提取工具
     - HTTP和Stdio传输模式
     - 缓存、监控、错误处理中间件
     - 工具动态注册和管理

@@ -2,7 +2,7 @@
 """
 合股专家Agent V1 - 基于5个专门提取器的新架构
 
-基于供股agent V2和配股agent V1架构设计的合股分析引擎。
+基于供股agent V2和配股agent V1架构设计的合股字段提取引擎。
 采用5个专门提取器并行处理，实现高效准确的合股分析。
 
 新架构特性：
@@ -29,24 +29,25 @@ logger = logging.getLogger(__name__)
 
 class ConsolidationExpertV1(BaseExpertAgent):
     """
-    合股专家Agent V1 - 新一代合股分析引擎
+    合股字段提取器 V1 - 专注字段提取的极简版
 
-    基于5个专门提取器的全新架构，提供：
-    - 更高的字段提取完整率（目标85%）
-    - 更快的分析速度（混合架构）
-    - 更准确的数据一致性（自动计算）
-    - 更强的容错能力（多层保障）
+    基于5个专门提取器的纯字段提取架构，提供：
+    - 高效的字段提取完整率（85%+）
+    - 极速的提取速度（混合架构）
+    - 准确的数据一致性（自动计算）
+    - 强大的容错能力（多层保障）
+    - 纯字段数据输出（无投资建议）
 
-    与其他expert对比：
-    合股: 7个基础字段 + 21个补充字段 = 28个总字段
-    供股: 21个基础字段 + 35个补充字段 = 56个总字段
-    配股: 15个基础字段 + 24个补充字段 = 39个总字段
+    核心功能：
+    - 基础信息：7个核心字段
+    - 专业字段：5组21个专业字段
+    - 仅返回字段数据，不生成分析报告
     """
 
     def __init__(self, llm_client: Optional[SiliconFlowChatClient] = None):
-        """初始化合股专家V1"""
-        super().__init__(agent_id="consolidation_expert_v1", role=AgentRole.CONSOLIDATION_EXPERT, name="合股分析专家V1",
-            description="基于5个专门提取器的新一代合股分析引擎", llm_client=llm_client)
+        """初始化合股字段提取器V1"""
+        super().__init__(agent_id="consolidation_expert_v1", role=AgentRole.CONSOLIDATION_EXPERT, name="合股字段提取器V1",
+            description="基于5个专门提取器的纯字段提取引擎", llm_client=llm_client)
 
         # 初始化核心组件
         self.field_extractor = FieldCategoryExtractor(enable_multipath_search=True)
@@ -55,13 +56,13 @@ class ConsolidationExpertV1(BaseExpertAgent):
         # 系统提示词（合股专用 + 时间感知版）
         # 关键点：合股与供股/配股的业务差异处理
         # =========================
-        self._system_prompt = """你是港交所合股分析专家，专门分析香港上市公司的股份合并（合股）事件。
+        self._system_prompt = """你是港交所合股字段提取器，专门提取香港上市公司的股份合并（合股）事件。
 
 你的核心任务：
 1. 深度分析合股的商业逻辑和财务影响
 2. 评估合股对不同类型股东的影响
 3. 识别合股相关的风险因素和机会
-4. 提供基于数据的投资建议和风险提示
+4. 提供完整的字段数据和风险提示
 
 合股业务特点（区别于供股/配股）：
 - 目的：通常为提升股价、满足最低价格要求、改善流动性
@@ -80,10 +81,10 @@ class ConsolidationExpertV1(BaseExpertAgent):
 - 客观分析，基于事实数据
 - 突出合股特有的风险和机会
 - 考虑不同类型投资者的利益
-- 提供明确的投资建议和风险提示
+- 提供准确的字段数据和风险提示
 """
 
-        logger.info("合股专家V1初始化完成")
+        logger.info("consolidation字段提取器V1初始化完成")
 
     @property
     def system_prompt(self) -> str:
@@ -128,7 +129,7 @@ class ConsolidationExpertV1(BaseExpertAgent):
             result = await self.consolidation_analysis_v1(stock_code=stock_code, company_name=company_name,
                 announcement_date=announcement_date)
 
-            logger.info(f"合股分析任务处理完成: {stock_code}")
+            # logger.info(f"consolidation字段提取完成: {stock_code}, 完整率: {completion_rate:.1%}, 用时: {processing_time:.1f}秒")
             return result
 
         except Exception as e:
@@ -144,7 +145,7 @@ class ConsolidationExpertV1(BaseExpertAgent):
         1. 第1阶段：基础信息ClickHouse直取（7字段，瞬时完成）
         2. 第2阶段：4个专业组并行LLM提取（21字段，多层保障）
         3. 第3阶段：结果聚合与质量评估（完整率计算）
-        4. 第4阶段：智能分析报告生成（投资建议+风险评估）
+        4. 第4阶段：数据组织与验证（字段数据整理）
 
         Args:
             stock_code: 股票代码
@@ -155,7 +156,7 @@ class ConsolidationExpertV1(BaseExpertAgent):
             全面的合股分析结果
         """
         try:
-            logger.info(f"开始合股分析V1: {stock_code}")
+            logger.info(f"开始consolidation字段提取: {stock_code}")
             analysis_start_time = datetime.now()
 
             # ============================
@@ -243,14 +244,7 @@ class ConsolidationExpertV1(BaseExpertAgent):
             completion_rate = successful_fields / total_fields if total_fields > 0 else 0
 
             # ============================
-            # 第4阶段: 智能分析报告生成
-            # ============================
-            logger.info("第4阶段: 智能分析报告生成...")
-
-            analysis_report = await self._generate_analysis_report(all_fields, extraction_results)
-
-            # ============================
-            # 最终结果组装
+            # 最终结果组装（极简版）
             # ============================
             analysis_end_time = datetime.now()
             processing_time = (analysis_end_time - analysis_start_time).total_seconds()
@@ -258,31 +252,13 @@ class ConsolidationExpertV1(BaseExpertAgent):
             # 组织字段数据：按提取器分组 
             organized_data = self._organize_extraction_data(extraction_results, basic_info)
 
-            # 构建与供股/配股一致的报告格式
-            final_result = {"analysis_summary": {"stock_code": stock_code,
-                "company_name": company_name or basic_info.get("公司名称", ""),
-                "analysis_time": analysis_end_time.isoformat(), "analysis_duration": f"{processing_time:.1f}秒",
-                "data_source": "FieldCategoryExtractor V1.0", "architecture": "5个专门提取器并行架构",
-                "extractor_version": "混合架构（ClickHouse+LLM）"},
-                "extraction_results": {"basic_info": organized_data.get("basic_info", {}),
-                    "professional_fields": organized_data.get("professional_fields", {}),
-                    "quality_metrics": {"total_fields": total_fields, "successful_fields": successful_fields,
-                        "completion_rate": completion_rate, "extractor_results": {name: {
-                            "success_count": result.fields_count if result and hasattr(result, 'fields_count') else 0,
-                            "total_count": len(extractors[name].target_fields) if name in extractors and hasattr(
-                                extractors[name], 'target_fields') else 0, "success_rate": (result.fields_count / len(
-                                extractors[name].target_fields)) if result and hasattr(result,
-                                                                                       'fields_count') and name in extractors and hasattr(
-                                extractors[name], 'target_fields') and len(extractors[name].target_fields) > 0 else 0}
-                            for name, result in extraction_results.items()}},
-                    "extraction_statistics": {"total_fields": total_fields, "successful_fields": successful_fields,
-                        "failed_fields": total_fields - successful_fields, "completion_rate": completion_rate}},
-                "analysis_report": analysis_report,
-                "performance_metrics": {"total_fields": total_fields, "successful_fields": successful_fields,
-                    "completeness_rate": completion_rate, "analysis_duration": processing_time,
-                    "extractors_used": len(extractors)}}
+            # 构建极简结果（仅返回字段数据）
+            final_result = {
+                "basic_info": organized_data.get("basic_info", {}),
+                "professional_fields": organized_data.get("professional_fields", {})
+            }
 
-            logger.info(f"合股分析V1完成: {stock_code}, 完整率: {completion_rate:.1%}, 耗时: {processing_time:.2f}s")
+            logger.info(f"合股字段提取完成: {stock_code}, 完整率: {completion_rate:.1%}, 耗时: {processing_time:.2f}s")
             return final_result
 
         except Exception as e:

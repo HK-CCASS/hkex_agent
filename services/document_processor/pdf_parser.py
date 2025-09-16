@@ -313,12 +313,12 @@ class HKEXPDFParser:
                             category_parts = parts[stock_code_index + 2:-1]
                             document_category = '/'.join(category_parts)
                     else:
-                        document_category = "general"
+                        document_category = "其他"
                 else:
                     # 没找到股票代码，使用倒数索引（原逻辑）
                     stock_code = parts[-4] if len(parts) >= 4 else "UNKNOWN"
                     document_type = parts[-3] if len(parts) >= 3 else "announcement"
-                    document_category = parts[-2] if len(parts) >= 2 else "general"
+                    document_category = parts[-2] if len(parts) >= 2 else "其他"
                 filename = parts[-1]
             else:
                 # 路径层级不足，使用默认值
@@ -389,7 +389,7 @@ class HKEXPDFParser:
 
         # 默认返回
         return {'stock_code': 'UNKNOWN', 'company_name': '', 'document_type': 'announcement',
-            'document_category': 'general', 'document_title': file_path.stem, 'publish_date': None}
+            'document_category': '其他', 'document_title': file_path.stem, 'publish_date': None}
 
     def calculate_tokens(self, text: str) -> int:
         """

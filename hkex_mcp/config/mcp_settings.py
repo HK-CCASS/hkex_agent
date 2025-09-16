@@ -17,7 +17,7 @@ class MCPSettings(BaseSettings):
     # 服务器基础配置
     mcp_server_name: str = "hkex-agent-mcp-server"
     mcp_server_version: str = "1.0.0"
-    mcp_server_description: str = "港交所供股分析智能代理MCP服务"
+    mcp_server_description: str = "港交所企业行动字段提取智能代理MCP服务"
 
     # 传输配置
     mcp_transport: str = "http"  # http, stdio, sse
@@ -65,11 +65,32 @@ class MCPSettings(BaseSettings):
     mcp_request_timeout: int = 30
     mcp_max_concurrent_requests: int = 100
 
+    # 所有Agent的字段提取配置
     # Rights Issue Expert V2特定配置
     rights_issue_default_fields: List[str] = ["股票代码", "公司名称", "公告日期", "供股价（港币）", "供股比例",
         "现价（港币）", "状态"]
-    rights_issue_max_analysis_time: int = 300  # 5分钟
-    rights_issue_enable_detailed_analysis: bool = True
+    rights_issue_max_extraction_time: int = 180  # 3分钟（比原来快）
+    
+    # Placement Expert V1特定配置
+    placement_default_fields: List[str] = ["股票代码", "公司名称", "公告日期", "配股价（港币）", "新股比例",
+        "现价（港币）", "状态"]
+    placement_max_extraction_time: int = 150  # 2.5分钟
+    
+    # Consolidation Expert V1特定配置
+    consolidation_default_fields: List[str] = ["股票代码", "公司名称", "公告日期", "合股比例", "状态"]
+    consolidation_max_extraction_time: int = 120  # 2分钟
+    
+    # Stock Split Expert V1特定配置
+    stock_split_default_fields: List[str] = ["股票代码", "公司名称", "公告日期", "拆股比例", "状态"]
+    stock_split_max_extraction_time: int = 120  # 2分钟
+    
+    # Half New Stock Expert V1特定配置
+    halfnew_stock_default_fields: List[str] = ["股票代码", "公司名称", "上市日期", "发行价", "现价", "表现"]
+    halfnew_stock_max_extraction_time: int = 90   # 1.5分钟
+    
+    # 通用字段提取配置
+    enable_field_extraction_only: bool = True  # 全局仅字段提取模式
+    default_completeness_target: float = 0.85  # 默认完整率目标
     
     # 流式工具配置
     stream_tools_enabled: bool = True  # 是否启用流式工具

@@ -72,7 +72,7 @@ class KnowledgeBase:
             "regulatory": "监管政策知识",
             "financial": "财务分析知识",
             "risk": "风险评估知识",
-            "general": "通用金融知识"
+            "其他": "通用金融知识"
         }
         
         self.knowledge_cache = {}
@@ -457,7 +457,7 @@ class KnowledgeBase:
             entry_id = f"pdf_{doc['doc_id']}_{chunk['chunk_id']}"
             
             # 确定类别
-            category = self._determine_category_from_document_type(doc.get("document_type", "general"))
+            category = self._determine_category_from_document_type(doc.get("document_type", "其他"))
             
             # 提取关键词
             keywords = await self._extract_keywords(chunk["text_content"])
@@ -484,7 +484,7 @@ class KnowledgeBase:
     async def _create_knowledge_entry_from_event(self, event: Dict[str, Any]) -> Optional[KnowledgeEntry]:
         """从事件创建知识条目"""
         try:
-            event_type = event.get("event_type", "general")
+            event_type = event.get("event_type", "其他")
             
             # 生成知识描述
             content = self._generate_event_knowledge_content(event)
@@ -557,10 +557,10 @@ class KnowledgeBase:
             "供股": "rights_issue",
             "配股": "placement", 
             "合股": "consolidation",
-            "公告及通告": "general",
+            "公告及通告": "其他",
             "业绩": "financial"
         }
-        return type_mapping.get(document_type, "general")
+        return type_mapping.get(document_type, "其他")
     
     async def _extract_keywords(self, content: str) -> List[str]:
         """提取关键词"""
@@ -691,9 +691,9 @@ class KnowledgeBase:
             "placement": "placement",
             "consolidation": "consolidation", 
             "market": "market",
-            "summary": "general"
+            "summary": "其他"
         }
-        return expert_mapping.get(expert_type, "general")
+        return expert_mapping.get(expert_type, "其他")
     
     def _build_expert_query(self, expert_type: str, context: Dict[str, Any] = None) -> str:
         """构建专家查询"""

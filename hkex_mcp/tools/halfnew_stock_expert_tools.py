@@ -59,7 +59,7 @@ class HalfNewStockTools:
         # 半新股综合分析工具
         analyze_halfnew_tool = ToolInfo(
             name="analyze_halfnew_stock",
-            description="分析港股半新股的投资价值和风险，提供全面的表现分析、估值评估和投资建议",
+            description="提取半新股企业行动的完整字段数据（基础信息+专业字段组，不生成投资建议）",
             parameters=[
                 {
                     "name": "stock_code", 
@@ -99,7 +99,7 @@ class HalfNewStockTools:
         await self._ensure_initialized()
 
         try:
-            logger.info(f"开始半新股分析: {stock_code}")
+            logger.info(f"开始提取半新股字段: {stock_code}")
             start_time = datetime.now()
 
             # 调用半新股专家V1进行分析
@@ -137,7 +137,7 @@ class HalfNewStockTools:
             )
 
         except Exception as e:
-            logger.error(f"半新股分析失败: {e}")
+            logger.error(f"半新股字段提取失败: {stock_code}, 错误: {e}"))
             return MCPResponseFormatter.format_error_response(
                 e, "analyze_halfnew_stock", {"stock_code": stock_code}
             )

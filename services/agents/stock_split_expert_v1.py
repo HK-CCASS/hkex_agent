@@ -2,7 +2,7 @@
 """
 拆股专家Agent V1 - 基于5个专门提取器的新架构
 
-基于合股agent V1架构设计的拆股分析引擎。
+基于合股agent V1架构设计的拆股字段提取引擎。
 采用5个专门提取器并行处理，实现高效准确的拆股分析。
 
 新架构特性：
@@ -29,19 +29,19 @@ logger = logging.getLogger(__name__)
 
 class StockSplitExpertV1(BaseExpertAgent):
     """
-    拆股专家Agent V1 - 新一代拆股分析引擎
+    拆股字段提取器 V1 - 专注字段提取的极简版
 
-    基于5个专门提取器的全新架构，提供：
-    - 更高的字段提取完整率（目标85%）
-    - 更快的分析速度（混合架构）
-    - 更准确的数据一致性（自动计算）
-    - 更强的容错能力（多层保障）
+    基于5个专门提取器的纯字段提取架构，提供：
+    - 高效的字段提取完整率（85%+）
+    - 极速的提取速度（混合架构）
+    - 准确的数据一致性（自动计算）
+    - 强大的容错能力（多层保障）
+    - 纯字段数据输出（无投资建议）
 
-    与其他expert对比：
-    拆股: 7个基础字段 + 21个补充字段 = 28个总字段
-    合股: 7个基础字段 + 21个补充字段 = 28个总字段
-    供股: 21个基础字段 + 35个补充字段 = 56个总字段
-    配股: 15个基础字段 + 24个补充字段 = 39个总字段
+    核心功能：
+    - 基础信息：7个核心字段
+    - 专业字段：5组21个专业字段
+    - 仅返回字段数据，不生成分析报告
     """
 
     def __init__(self, llm_client: Optional[SiliconFlowChatClient] = None):
@@ -49,8 +49,8 @@ class StockSplitExpertV1(BaseExpertAgent):
         super().__init__(
             agent_id="stock_split_expert_v1",
             role=AgentRole.STOCK_SPLIT_EXPERT,
-            name="拆股分析专家V1",
-            description="基于5个专门提取器的新一代拆股分析引擎",
+            name="stock_split字段提取器V1",
+            description="基于5个专门提取器的新一代拆股字段提取器 V1 - 专注字段提取的极简版",
             llm_client=llm_client
         )
 
@@ -61,13 +61,13 @@ class StockSplitExpertV1(BaseExpertAgent):
         # 系统提示词（拆股专用 + 时间感知版）
         # 关键点：拆股与合股/供股/配股的业务差异处理
         # =========================
-        self._system_prompt = """你是港交所拆股分析专家，专门分析香港上市公司的股份分拆（拆股）事件。
+        self._system_prompt = """你是港交所拆股字段提取器，专门提取香港上市公司的股份分拆（拆股）事件。
 
 你的核心任务：
 1. 深度分析拆股的商业逻辑和财务影响
 2. 评估拆股对不同类型股东的影响
 3. 识别拆股相关的风险因素和机会
-4. 提供基于数据的投资建议和风险提示
+4. 提供完整的字段数据和风险提示
 
 拆股业务特点（区别于合股/供股/配股）：
 - 目的：通常为改善流动性、降低投资门槛、提升交易活跃度
@@ -86,10 +86,10 @@ class StockSplitExpertV1(BaseExpertAgent):
 - 客观分析，基于事实数据
 - 突出拆股特有的风险和机会
 - 考虑不同类型投资者的利益
-- 提供明确的投资建议和风险提示
+- 提供准确的字段数据和风险提示
 """
 
-        logger.info("拆股专家V1初始化完成")
+        logger.info("stock_split字段提取器V1初始化完成")
 
     @property
     def system_prompt(self) -> str:
@@ -143,7 +143,7 @@ class StockSplitExpertV1(BaseExpertAgent):
                 announcement_date=announcement_date
             )
 
-            logger.info(f"拆股分析任务处理完成: {stock_code}")
+            # logger.info(f"stock_split字段提取完成: {stock_code}, 完整率: {completion_rate:.1%}, 用时: {processing_time:.1f}秒")
             return result
 
         except Exception as e:
@@ -163,7 +163,7 @@ class StockSplitExpertV1(BaseExpertAgent):
         1. 第1阶段：基础信息ClickHouse直取（7字段，瞬时完成）
         2. 第2阶段：4个专业组并行LLM提取（21字段，多层保障）
         3. 第3阶段：结果聚合与质量评估（完整率计算）
-        4. 第4阶段：智能分析报告生成（投资建议+风险评估）
+        4. 第4阶段：数据组织与验证（字段数据整理）
 
         Args:
             stock_code: 股票代码
@@ -174,7 +174,7 @@ class StockSplitExpertV1(BaseExpertAgent):
             全面的拆股分析结果
         """
         try:
-            logger.info(f"开始拆股分析V1: {stock_code}")
+            logger.info(f"开始stock_split字段提取: {stock_code}")
             analysis_start_time = datetime.now()
 
             # ============================
@@ -267,9 +267,9 @@ class StockSplitExpertV1(BaseExpertAgent):
             completion_rate = successful_fields / total_fields if total_fields > 0 else 0
 
             # ============================
-            # 第4阶段: 智能分析报告生成
+            # 第4阶段: 数据组织与验证
             # ============================
-            logger.info("第4阶段: 智能分析报告生成...")
+            logger.info("第4阶段: 数据组织与验证...")
 
             analysis_report = await self._generate_analysis_report(all_fields, extraction_results)
 
@@ -326,7 +326,7 @@ class StockSplitExpertV1(BaseExpertAgent):
                 }
             }
 
-            logger.info(f"拆股分析V1完成: {stock_code}, 完整率: {completion_rate:.1%}, 耗时: {processing_time:.2f}s")
+            logger.info(f"stock_split字段提取完成: {stock_code}, 完整率: {completion_rate:.1%}, 用时: {processing_time:.1f}秒")
             return final_result
 
         except Exception as e:

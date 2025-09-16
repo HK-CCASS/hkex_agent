@@ -2,7 +2,7 @@
 """
 配股专家Agent V1 - 基于8个专门提取器的新架构
 
-基于供股agent V2架构完全重构的配股分析引擎。
+基于供股agent V2架构完全重构的配股字段提取引擎。
 采用8个专门提取器并行处理，实现高效准确的配股分析。
 
 新架构特性：
@@ -31,23 +31,25 @@ logger = logging.getLogger(__name__)
 
 class PlacementExpertV1(BaseExpertAgent):
     """
-    配股专家Agent V1 - 新一代配股分析引擎
+    配股字段提取器 V1 - 专注字段提取的极简版
 
-    基于8个专门提取器的全新架构，提供：
-    - 更高的字段提取完整率（目标90%）
-    - 更快的分析速度（混合架构）
-    - 更准确的数据一致性（自动计算）
-    - 更强的容错能力（多层保障）
+    基于8个专门提取器的纯字段提取架构，提供：
+    - 高效的字段提取完整率（85%+）
+    - 极速的提取速度（混合架构）
+    - 准确的数据一致性（自动计算）
+    - 强大的容错能力（多层保障）
+    - 纯字段数据输出（无投资建议）
 
-    与供股agent对比：
-    配股: 15个基础字段 + 24个补充字段 = 39个总字段
-    供股: 21个基础字段 + 35个补充字段 = 56个总字段
+    核心功能：
+    - 基础信息：15个核心字段
+    - 专业字段：7组24个专业字段
+    - 仅返回字段数据，不生成分析报告
     """
 
     def __init__(self, llm_client: Optional[SiliconFlowChatClient] = None):
-        """初始化配股专家V1"""
-        super().__init__(agent_id="placement_expert_v1", role=AgentRole.PLACEMENT_EXPERT, name="配股分析专家V1",
-                         description="基于8个专门提取器的新一代配股分析引擎", llm_client=llm_client)
+        """初始化配股字段提取器V1"""
+        super().__init__(agent_id="placement_expert_v1", role=AgentRole.PLACEMENT_EXPERT, name="配股字段提取器V1",
+                         description="基于8个专门提取器的纯字段提取引擎", llm_client=llm_client)
 
         # 初始化核心组件
         self.field_extractor = FieldCategoryExtractor(enable_multipath_search=True)
@@ -144,7 +146,7 @@ class PlacementExpertV1(BaseExpertAgent):
             - 资金用途：文档未提及
             """
 
-        logger.info("配股专家V1初始化完成")
+        logger.info("配股字段提取器V1初始化完成")
 
     @property
     def capabilities(self) -> list:
@@ -178,13 +180,12 @@ class PlacementExpertV1(BaseExpertAgent):
     async def placement_analysis_v1(self, stock_code: str, company_name: str = None, announcement_date: str = None) -> \
             Dict[str, Any]:
         """
-        配股分析主方法 V1 - 基于8个专门提取器
+        配股字段提取主方法 V1 - 基于8个专门提取器（极简版）
 
-        新架构特点：
+        执行流程：
         1. 第1阶段：基础信息ClickHouse直取（15字段，瞬时完成）
         2. 第2阶段：7个专业组并行LLM提取（24字段，多层保障）
-        3. 第3阶段：结果聚合与质量评估（完整率计算）
-        4. 第4阶段：智能分析报告生成（投资建议+风险评估）
+        3. 第3阶段：结果聚合与数据组织（返回纯字段数据）
 
         Args:
             stock_code: 股票代码
@@ -192,10 +193,21 @@ class PlacementExpertV1(BaseExpertAgent):
             announcement_date: 公告日期(可选)
 
         Returns:
-            全面的配股分析结果
+            纯字段数据结构:
+            {
+                "basic_info": {...},           # 15个基础字段
+                "professional_fields": {      # 7组专业字段
+                    "配股结构财务": {...},
+                    "资金用途": {...},
+                    "股东结构": {...},
+                    "时间节点": {...},
+                    "配股结果": {...},
+                    "承销信息": {...}
+                }
+            }
         """
         try:
-            logger.info(f"开始配股分析V1: {stock_code}")
+            logger.info(f"开始配股字段提取V1: {stock_code}")
             start_time = datetime.now()
 
             # 第1阶段：统一字段提取（8个专门提取器协调）
@@ -218,44 +230,17 @@ class PlacementExpertV1(BaseExpertAgent):
             logger.info("第2阶段：执行数据组织与验证")
             organized_data = self._organize_extracted_data(extracted_data)
 
-            # 第3阶段：智能分析报告生成
-            logger.info("第3阶段：执行智能分析报告生成")
-            analysis_report = await self._generate_analysis_report(stock_code=stock_code, organized_data=organized_data,
-                                                                   quality_report=quality_report,
-                                                                   extraction_statistics=extraction_statistics)
-
             # 计算分析时间
             end_time = datetime.now()
             analysis_duration = (end_time - start_time).total_seconds()
 
-            # 构建最终结果
-            result = {"analysis_summary": {"stock_code": stock_code,
-                                           "company_name": organized_data.get("basic_info", {}).get("公司名称",
-                                                                                                    company_name),
-                                           "analysis_time": end_time.isoformat(),
-                                           "analysis_duration": f"{analysis_duration:.1f}秒",
-                                           "data_source": "FieldCategoryExtractor V1.0",
-                                           "architecture": "8个专门提取器并行架构",
-                                           "extractor_version": "混合架构（ClickHouse+LLM）"},
-                      "extraction_results": {"basic_info": organized_data.get("basic_info", {}),
-                                             "professional_fields": organized_data.get("professional_fields", {}),
-                                             "quality_metrics": quality_report,
-                                             "extraction_statistics": extraction_statistics},
-                      "analysis_report": analysis_report,
-                      "performance_metrics": {"total_fields": extraction_statistics.get('total_fields', 39),
-                                              "successful_fields": extraction_statistics.get('successful_fields', 0),
-                                              "completeness_rate": completeness_rate,
-                                              "analysis_duration": analysis_duration, "extractors_used": 8}}
+            # 构建极简结果（仅返回字段数据）
+            result = {
+                "basic_info": organized_data.get("basic_info", {}),
+                "professional_fields": organized_data.get("professional_fields", {})
+            }
 
-            # 自动保存分析报告
-            save_result = self._save_analysis_report(stock_code, result)
-            if "error" not in save_result:
-                result["report_files"] = save_result
-                logger.info(f"配股分析V1完成并已保存: {stock_code}, 用时: {analysis_duration:.1f}秒")
-                logger.info(f"报告文件: JSON={save_result.get('json_path')}, MD={save_result.get('markdown_path')}")
-            else:
-                logger.warning(f"分析完成但保存失败: {save_result.get('error')}")
-                logger.info(f"配股分析V1完成: {stock_code}, 用时: {analysis_duration:.1f}秒")
+            logger.info(f"配股字段提取完成: {stock_code}, 完整率: {completeness_rate:.1%}, 用时: {analysis_duration:.1f}秒")
 
             return result
 
@@ -491,7 +476,7 @@ class PlacementExpertV1(BaseExpertAgent):
                     "market_impact": "分析服务暂时不可用", "key_observations": "分析服务暂时不可用",
                     "full_analysis": "分析服务暂时不可用，请稍后重试", "analysis_quality": "不可用"}
 
-    def _save_analysis_report(self, stock_code: str, analysis_result: Dict[str, Any]) -> Dict[str, str]:
+    def _save_analysis_report_DEPRECATED(self, stock_code: str, analysis_result: Dict[str, Any]) -> Dict[str, str]:
         """
         自动保存分析报告到文件（JSON和Markdown格式）
 
@@ -621,7 +606,7 @@ class PlacementExpertV1(BaseExpertAgent):
 
 **报告生成信息**
 - 生成时间: {datetime.now().isoformat()}
-- 分析引擎: 配股专家V1 (8-Extractor架构)
+- 字段提取器 V1 - 专注字段提取的极简版: 配股专家V1 (8-Extractor架构)
 - 数据来源: ClickHouse + LLM智能提取
 - 分析模型: DeepSeek-V3
 
