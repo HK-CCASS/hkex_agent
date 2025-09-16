@@ -106,10 +106,6 @@ class StockSplitExpertTools:
             
             # 处理结果
             if result.get("error"):
-<<<<<<< HEAD
-=======
-                logger.error(f"拆股字段提取失败: {stock_code}, 错误: {e}")
->>>>>>> cc168f7955b67e35c57cfe5e575d240ff1296d13
                 return result
             
             # 构建返回结果 - 适配新的报告格式
@@ -158,11 +154,7 @@ class StockSplitExpertTools:
                     "潜在风险": all_fields.get("潜在风险", "")
                 }
             
-<<<<<<< HEAD
             logger.info(f"拆股字段提取完成: {stock_code}")
-=======
-            logger.info(f"拆股字段提取完成: {stock_code}, 用时: {execution_time:.2f}秒")
->>>>>>> cc168f7955b67e35c57cfe5e575d240ff1296d13
             return response
             
         except Exception as e:
