@@ -81,8 +81,9 @@ class ConsolidationExpertTools:
             >>> print(result["analysis_report"]["investment_recommendation"])
         """
         try:
+            analysis_start_time = datetime.now()
             logger.info(f"开始提取合股字段: {stock_code}")
-            
+
             # 验证股票代码格式
             if not self._validate_stock_code(stock_code):
                 return {
@@ -90,7 +91,7 @@ class ConsolidationExpertTools:
                     "error_message": f"无效的股票代码格式: {stock_code}",
                     "timestamp": datetime.now().isoformat()
                 }
-            
+
             # 检查专家实例
             if not self.consolidation_expert:
                 self._initialize_expert()
@@ -100,57 +101,59 @@ class ConsolidationExpertTools:
                         "error_message": "合股专家初始化失败",
                         "timestamp": datetime.now().isoformat()
                     }
-            
+
             # 执行合股分析
             result = await self.consolidation_expert.consolidation_analysis_v1(
                 stock_code=stock_code,
                 company_name=company_name,
                 announcement_date=announcement_date
             )
-            
+
             # 处理结果
             if result.get("error"):
                 logger.error(f"合股字段提取失败: {stock_code}, 错误: {result.get('error_message', '未知错误')}")
                 return result
-            
-            # 构建返回结果 - 适配新的报告格式
+
+            # 计算分析耗时
+            analysis_end_time = datetime.now()
+            processing_time = (analysis_end_time - analysis_start_time).total_seconds()
+
+            # 构建返回结果 - 适配V1专家返回格式
             response = {
                 "success": True,
                 "stock_code": stock_code,
                 "analysis_type": "consolidation_v1",
                 "timestamp": datetime.now().isoformat(),
-                
-                # 核心分析结果 - 使用新格式
-                "analysis_summary": result.get("analysis_summary", {}),
-                "extraction_results": result.get("extraction_results", {}),
-                "analysis_report": result.get("analysis_report", {}),
-                "performance_metrics": result.get("performance_metrics", {})
+
+                # 适配V1专家返回的格式 - 直接使用result作为extraction_results
+                "analysis_summary": {},
+                "extraction_results": result,  # V1返回的{basic_info, professional_fields}
+                "analysis_report": {},
+                "performance_metrics": {}
             }
-            
+
             # 可选包含原始数据
             if include_raw_data:
-                # 从新格式中提取字段数据
-                extraction_results = result.get("extraction_results", {})
-                basic_info = extraction_results.get("basic_info", {})
-                professional_fields = extraction_results.get("professional_fields", {})
-                
+                # 从V1格式中提取字段数据
+                basic_info = result.get("basic_info", {})
+                professional_fields = result.get("professional_fields", {})
+
                 # 合并所有字段
                 all_fields = basic_info.copy()
                 for group_name, group_fields in professional_fields.items():
                     all_fields.update(group_fields)
-                
+
                 response["raw_extracted_fields"] = all_fields
             else:
-                # 只包含关键字段 - 从新格式中提取
-                extraction_results = result.get("extraction_results", {})
-                basic_info = extraction_results.get("basic_info", {})
-                professional_fields = extraction_results.get("professional_fields", {})
-                
+                # 只包含关键字段 - 从V1格式中提取
+                basic_info = result.get("basic_info", {})
+                professional_fields = result.get("professional_fields", {})
+
                 # 从各个字段组中提取关键字段
                 all_fields = basic_info.copy()
                 for group_fields in professional_fields.values():
                     all_fields.update(group_fields)
-                
+
                 response["key_fields"] = {
                     "合股比例": all_fields.get("合股比例", ""),
                     "生效日期": all_fields.get("生效日期", ""),
@@ -158,8 +161,8 @@ class ConsolidationExpertTools:
                     "对股东影响": all_fields.get("对股东影响", ""),
                     "潜在风险": all_fields.get("潜在风险", "")
                 }
-            
-            logger.info(f"合股字段提取完成: {stock_code}, 用时: {execution_time:.2f}秒")
+
+            logger.info(f"合股字段提取完成: {stock_code}, 用时: {processing_time:.2f}秒")
             return response
             
         except Exception as e:
