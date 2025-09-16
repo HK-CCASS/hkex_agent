@@ -81,26 +81,25 @@ class ConsolidationExpertTools:
             >>> print(result["analysis_report"]["investment_recommendation"])
         """
         try:
-            start_time = datetime.now()
             logger.info(f"开始提取合股字段: {stock_code}")
             
             # 验证股票代码格式
             if not self._validate_stock_code(stock_code):
-                return MCPResponseFormatter.format_error_response(
-                    ValueError(f"无效的股票代码格式: {stock_code}"),
-                    "analyze_consolidation",
-                    {"stock_code": stock_code}
-                )
+                return {
+                    "error": True,
+                    "error_message": f"无效的股票代码格式: {stock_code}",
+                    "timestamp": datetime.now().isoformat()
+                }
             
             # 检查专家实例
             if not self.consolidation_expert:
                 self._initialize_expert()
                 if not self.consolidation_expert:
-                    return MCPResponseFormatter.format_error_response(
-                        RuntimeError("合股专家初始化失败"),
-                        "analyze_consolidation",
-                        {"stock_code": stock_code}
-                    )
+                    return {
+                        "error": True,
+                        "error_message": "合股专家初始化失败",
+                        "timestamp": datetime.now().isoformat()
+                    }
             
             # 执行合股分析
             result = await self.consolidation_expert.consolidation_analysis_v1(
@@ -111,46 +110,48 @@ class ConsolidationExpertTools:
             
             # 处理结果
             if result.get("error"):
-                logger.error(f"合股字段提取失败: {stock_code}, 错误: {result.get('error_message', '未知错误')}")
+                logger.error(f"合股字段提取失败: {stock_code}, 错误: {e}")
                 return result
             
-            # 计算执行时间
-            execution_time = (datetime.now() - start_time).total_seconds()
+            # 构建返回结果 - 适配新的报告格式
+            response = {
+                "success": True,
+                "stock_code": stock_code,
+                "analysis_type": "consolidation_v1",
+                "timestamp": datetime.now().isoformat(),
+                
+                # 核心分析结果 - 使用新格式
+                "analysis_summary": result.get("analysis_summary", {}),
+                "extraction_results": result.get("extraction_results", {}),
+                "analysis_report": result.get("analysis_report", {}),
+                "performance_metrics": result.get("performance_metrics", {})
+            }
             
-            # 使用标准格式化器处理结果
-            formatted_result = MCPResponseFormatter.format_analysis_result(
-                result, 
-                "analyze_consolidation", 
-                include_summary=True
-            )
-            
-            # 添加执行时间
-            formatted_result["execution_time"] = f"{execution_time:.2f}s"
-            
-            # 如果需要原始数据，添加到结果中
+            # 可选包含原始数据
             if include_raw_data:
-                basic_info = result.get("basic_info", {})
-                professional_fields = result.get("professional_fields", {})
+                # 从新格式中提取字段数据
+                extraction_results = result.get("extraction_results", {})
+                basic_info = extraction_results.get("basic_info", {})
+                professional_fields = extraction_results.get("professional_fields", {})
                 
                 # 合并所有字段
                 all_fields = basic_info.copy()
                 for group_name, group_fields in professional_fields.items():
-                    if isinstance(group_fields, dict):
-                        all_fields.update(group_fields)
+                    all_fields.update(group_fields)
                 
-                formatted_result["raw_extracted_fields"] = all_fields
+                response["raw_extracted_fields"] = all_fields
             else:
-                # 添加关键字段快速访问
-                basic_info = result.get("basic_info", {})
-                professional_fields = result.get("professional_fields", {})
+                # 只包含关键字段 - 从新格式中提取
+                extraction_results = result.get("extraction_results", {})
+                basic_info = extraction_results.get("basic_info", {})
+                professional_fields = extraction_results.get("professional_fields", {})
                 
                 # 从各个字段组中提取关键字段
                 all_fields = basic_info.copy()
                 for group_fields in professional_fields.values():
-                    if isinstance(group_fields, dict):
-                        all_fields.update(group_fields)
+                    all_fields.update(group_fields)
                 
-                formatted_result["key_fields"] = {
+                response["key_fields"] = {
                     "合股比例": all_fields.get("合股比例", ""),
                     "生效日期": all_fields.get("生效日期", ""),
                     "合股理由": all_fields.get("合股理由", ""),
@@ -159,15 +160,15 @@ class ConsolidationExpertTools:
                 }
             
             logger.info(f"合股字段提取完成: {stock_code}, 用时: {execution_time:.2f}秒")
-            return formatted_result
+            return response
             
         except Exception as e:
             logger.error(f"合股分析工具执行失败: {e}")
-            return MCPResponseFormatter.format_error_response(
-                e, 
-                "analyze_consolidation", 
-                {"stock_code": stock_code}
-            )
+            return {
+                "error": True,
+                "error_message": f"分析执行失败: {str(e)}",
+                "timestamp": datetime.now().isoformat()
+            }
 
     async def batch_consolidation_analysis(
         self,
@@ -233,12 +234,12 @@ class ConsolidationExpertTools:
             }
             
         except Exception as e:
-            logger.error(f"批量合股分析失败: {e}")
-            return MCPResponseFormatter.format_error_response(
-                e,
-                "batch_consolidation_analysis",
-                {"stock_codes": stock_codes}
-            )
+            logger.error(f"合股字段提取失败: {stock_code}, 错误: {e}")
+            return {
+                "error": True,
+                "error_message": f"批量分析失败: {str(e)}",
+                "timestamp": datetime.now().isoformat()
+            }
 
     async def get_consolidation_summary(self, stock_code: str) -> Dict[str, Any]:
         """
@@ -280,11 +281,11 @@ class ConsolidationExpertTools:
             
         except Exception as e:
             logger.error(f"获取合股摘要失败: {e}")
-            return MCPResponseFormatter.format_error_response(
-                e,
-                "get_consolidation_summary",
-                {"stock_code": stock_code}
-            )
+            return {
+                "error": True,
+                "error_message": f"摘要获取失败: {str(e)}",
+                "timestamp": datetime.now().isoformat()
+            }
 
     def _validate_stock_code(self, stock_code: str) -> bool:
         """
