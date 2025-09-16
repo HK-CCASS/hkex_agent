@@ -110,7 +110,7 @@ class ConsolidationExpertTools:
             
             # 处理结果
             if result.get("error"):
-                logger.error(f"合股字段提取失败: {stock_code}, 错误: {e}")
+                logger.error(f"合股字段提取失败: {stock_code}, 错误: {result.get('error_message', '未知错误')}")
                 return result
             
             # 构建返回结果 - 适配新的报告格式
@@ -234,12 +234,12 @@ class ConsolidationExpertTools:
             }
             
         except Exception as e:
-            logger.error(f"合股字段提取失败: {stock_code}, 错误: {e}")
-            return {
-                "error": True,
-                "error_message": f"批量分析失败: {str(e)}",
-                "timestamp": datetime.now().isoformat()
-            }
+            logger.error(f"批量合股分析失败: {e}")
+            return MCPResponseFormatter.format_error_response(
+                e,
+                "batch_consolidation_analysis",
+                {"stock_codes": stock_codes}
+            )
 
     async def get_consolidation_summary(self, stock_code: str) -> Dict[str, Any]:
         """
@@ -281,11 +281,11 @@ class ConsolidationExpertTools:
             
         except Exception as e:
             logger.error(f"获取合股摘要失败: {e}")
-            return {
-                "error": True,
-                "error_message": f"摘要获取失败: {str(e)}",
-                "timestamp": datetime.now().isoformat()
-            }
+            return MCPResponseFormatter.format_error_response(
+                e,
+                "get_consolidation_summary",
+                {"stock_code": stock_code}
+            )
 
     def _validate_stock_code(self, stock_code: str) -> bool:
         """
