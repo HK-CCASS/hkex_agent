@@ -137,7 +137,7 @@ class HalfNewStockTools:
             )
 
         except Exception as e:
-            logger.error(f"半新股字段提取失败: {stock_code}, 错误: {e}"))
+            logger.error(f"半新股字段提取失败: {stock_code}, 错误: {e}")
             return MCPResponseFormatter.format_error_response(
                 e, "analyze_halfnew_stock", {"stock_code": stock_code}
             )

@@ -102,11 +102,11 @@ class PlacementExpertTools:
 
             formatted_result["execution_time"] = f"{execution_time:.2f}s"
 
-            logger.info(f"配股字段提取完成: {stock_code}, 用时: {execution_time:.2f}秒"))
+            logger.info(f"配股字段提取完成: {stock_code}, 用时: {execution_time:.2f}秒")
             return formatted_result
 
         except Exception as e:
-            logger.error(f"配股字段提取失败: {stock_code}, 错误: {e}"))
+            logger.error(f"配股字段提取失败: {stock_code}, 错误: {e}")
             return MCPResponseFormatter.format_error_response(e, "analyze_placement", {"stock_code": stock_code})
 
     async def _ensure_initialized(self) -> None:

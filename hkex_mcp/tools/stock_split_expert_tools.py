@@ -75,8 +75,6 @@ class StockSplitExpertTools:
             Dict[str, Any]: 拆股分析结果
             
         Example:
-            >>> result = await tools.stock_split_analysis_v1("02324")
-            >>> print(result["analysis_report"]["investment_recommendation"])
         """
         try:
             logger.info(f"开始提取拆股字段: {stock_code}")
@@ -108,7 +106,6 @@ class StockSplitExpertTools:
             
             # 处理结果
             if result.get("error"):
-                logger.error(f"拆股字段提取失败: {stock_code}, 错误: {e}"))
                 return result
             
             # 构建返回结果 - 适配新的报告格式
@@ -157,7 +154,7 @@ class StockSplitExpertTools:
                     "潜在风险": all_fields.get("潜在风险", "")
                 }
             
-            logger.info(f"拆股字段提取完成: {stock_code}, 用时: {execution_time:.2f}秒"))
+            logger.info(f"拆股字段提取完成: {stock_code}")
             return response
             
         except Exception as e:
