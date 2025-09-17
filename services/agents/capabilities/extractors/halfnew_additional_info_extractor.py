@@ -75,7 +75,7 @@ class HalfNewAdditionalInfoExtractor(SimpleFieldExtractor):
     def __init__(self, api_base_url: str = "http://localhost:6666"):
         # 定义ETNet API提供的额外信息字段
         target_fields = [# 基础股票信息
-            "集团简介", "主要业务", "业绩表现", "财务数据", "公司事件", "重要公告", "股本结构", "股份变化",
+            "集团简介", "主要业务", "业绩表现", "财务数据", "公司事件", "重要公告", "股本变化", "股份变化",
 
             # 企业行动数据
             "股权披露记录", "大股东变动", "配股集资活动", "融资历史", "公司回购记录", "股份回购",
@@ -244,7 +244,7 @@ class HalfNewAdditionalInfoExtractor(SimpleFieldExtractor):
             elif endpoint_name == 'capital':
                 # 股本变化数据
                 if 'share_capital' in data:
-                    formatted_data['股本结构'] = data['share_capital']
+                    formatted_data['股本变化'] = data['share_capital']
                 if 'capital_changes' in data:
                     formatted_data['股份变化'] = data['capital_changes']
 
@@ -332,5 +332,5 @@ class HalfNewAdditionalInfoExtractor(SimpleFieldExtractor):
             Dict[str, str]: 端点名称到描述的映射
         """
         return {"profile": "集团简介和主要业务信息", "performance": "业绩表现和财务数据",
-            "events": "公司事件簿和重要公告", "capital": "股本结构和股份变化",
+            "events": "公司事件簿和重要公告", "capital": "股本变化和股份变化",
             "shareholding_disclosure": "股权披露记录", "fundraising": "配股集资活动历史", "buyback": "公司回购记录"}

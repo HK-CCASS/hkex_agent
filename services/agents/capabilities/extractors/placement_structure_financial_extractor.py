@@ -121,7 +121,6 @@ class PlacementStructureFinancialExtractor(BaseFieldExtractor):
         """加载配股结构与财务数据的召回查询关键词"""
         return """
             配股 结构 财务数据 股份数 股本 募资额 净额 佣金率 股价 均价 折让
-            placement shares outstanding proceeds commission price discount ratio
             配售股份数 配售前已发行股本 配售后已发行股本 占现有股本比例 占扩大后股本比例
             每股面值 募资总额 募资净额 配售佣金率 协议日收市价 前5日均价 相对5日均价折让
             每股净配售价 公共持股比例
