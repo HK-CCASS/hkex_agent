@@ -10,7 +10,7 @@ pydantic==2.12.3
 pydantic-settings>=2.11.0
 
 # MCP协议支持
-fastapi-mcp==0.2.0
+fastapi-mcp==0.4.0
 
 # 数据库客户端 - 已验证兼容版本
 pymilvus==2.3.4

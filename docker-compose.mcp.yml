@@ -24,8 +24,8 @@ services:
     ports:
       - "8188:8188"                              # MCP服务端口
     volumes:
-      - ./hkex_mcp_server_simple.py:/app/hkex_mcp_server_simple.py
-      - ./requirements.mcp.fixed.txt:/app/requirements.txt  # 挂载修复版依赖文件
+      - ./hkex_fastapi_mcp_server.py:/app/hkex_fastapi_mcp_server.py
+      - ./requirements.mcp.stable.txt:/app/requirements.txt  # 挂载修复版依赖文件
       - ./logs:/app/logs                           # 日志目录挂载
     environment:
       # Python环境配置

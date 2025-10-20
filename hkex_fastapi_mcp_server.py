@@ -459,8 +459,21 @@ mcp = FastApiMCP(
 
 logger.info("🎯 MCP 服务器已配置，工具将从 FastAPI 路由自动生成")
 
-# MCP 服务器已自动挂载，无需手动调用
-logger.info("✅ MCP 服务器已挂载，SSE 端点已生成")
+# MCP 服务器挂载 - 兼容不同版本
+try:
+    # 尝试使用新版本的 mount_sse 方法
+    if hasattr(mcp, 'mount_sse'):
+        mcp.mount_sse()
+        logger.info("✅ MCP 服务器已挂载，SSE 端点已生成 (使用 mount_sse)")
+    elif hasattr(mcp, 'mount'):
+        # 兼容旧版本，使用 mount 方法
+        mcp.mount()
+        logger.info("✅ MCP 服务器已挂载 (使用 mount 方法)")
+    else:
+        logger.warning("⚠️ 未找到可用的挂载方法，MCP 服务器可能未正确挂载")
+except Exception as e:
+    logger.error(f"❌ MCP 服务器挂载失败: {e}")
+    logger.warning("⚠️ 继续启动 FastAPI 服务器，但 MCP 功能可能不可用")
 
 @app.get("/")
 async def root():
