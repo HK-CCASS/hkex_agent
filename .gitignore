@@ -177,6 +177,47 @@ hkex_mcp/middleware/__pycache__/
 hkex_mcp/server/__pycache__/
 hkex_mcp/tools/__pycache__/
 hkex_mcp/utils/__pycache__/
-docs/
 hekxannpdf/
+
+# Documentation - 保留文档，但忽略生成的临时文件
+docs/执行报告/
+docs/*.pdf
+docs/*.docx
+docs/*_temp.md
+
+# Environment files (忽略实际的.env文件，保留.template文件)
+.env
+.env.*
+!.env.*.template
+
+# Requirements files (忽略被删除的配置文件，避免重新创建)
+requirements.mcp.*.txt
+!requirements.mcp.stable.txt
+
+# MCP配置文件
+.mcp/
+
+# 测试和调试脚本
+test_*.py
+debug_*.py
+diagnose_*.py
+check_*.py
+*_test.py
+
+# AI生成的文件
+*_claude_*.py
+*_ai_*.py
+gpt_*.py
+
+# 临时工作目录
+temp/
+tmp/
+.cache/
+
+# 模型文件和数据文件
+*.model
+*.pkl
+*.joblib
+data/
+datasets/
 

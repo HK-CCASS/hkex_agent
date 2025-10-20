@@ -459,9 +459,7 @@ mcp = FastApiMCP(
 
 logger.info("🎯 MCP 服务器已配置，工具将从 FastAPI 路由自动生成")
 
-# MCP 服务器挂载 - 使用新的方法
-mcp.mount_sse()  # 专门挂载 SSE 端点
-
+# MCP 服务器已自动挂载，无需手动调用
 logger.info("✅ MCP 服务器已挂载，SSE 端点已生成")
 
 @app.get("/")

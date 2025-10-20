@@ -1,0 +1,103 @@
+# ==============================================================================
+# HKEX MCP服务器独立部署配置
+# =============================================================================
+# 本文件专门用于HKEX Model Context Protocol服务器的独立部署
+# 适用于只需要MCP服务的场景，或者与其他服务分离部署的需求
+#
+# 使用方法：
+#   启动MCP服务: docker-compose -f docker-compose.mcp.yml up -d --build
+#   查看服务状态: docker-compose -f docker-compose.mcp.yml ps
+#   查看服务日志: docker-compose -f docker-compose.mcp.yml logs -f
+#   停止服务: docker-compose -f docker-compose.mcp.yml down
+# ==============================================================================
+
+
+services:
+  # =============================================================================
+  # HKEX MCP服务器 - Model Context Protocol服务
+  # =============================================================================
+  hkex-mcp-server:
+    container_name: hkex_mcp_server
+    build:
+      context: .
+      dockerfile: Dockerfile.mcp
+    ports:
+      - "8188:8188"                              # MCP服务端口
+    volumes:
+      - ./hkex_mcp_server_simple.py:/app/hkex_mcp_server_simple.py
+      - ./requirements.mcp.fixed.txt:/app/requirements.txt  # 挂载修复版依赖文件
+      - ./logs:/app/logs                           # 日志目录挂载
+    environment:
+      # Python环境配置
+      - PYTHONPATH=/app
+      - PYTHONUNBUFFERED=1
+      - MCP_LOG_LEVEL=INFO                         # 日志级别：DEBUG/INFO/WARNING/ERROR
+
+      # 外部服务连接配置（如果独立部署，需要配置实际的服务地址）
+      - REDIS_HOST=${REDIS_HOST:-localhost}        # Redis服务器地址
+      - REDIS_PORT=${REDIS_PORT:-6379}             # Redis端口
+      - CLICKHOUSE_HOST=${CLICKHOUSE_HOST:-localhost}  # ClickHouse服务器地址
+      - CLICKHOUSE_PORT=${CLICKHOUSE_PORT:-9000}   # ClickHouse端口
+      - MILVUS_HOST=${MILVUS_HOST:-localhost}      # Milvus服务器地址
+      - MILVUS_PORT=${MILVUS_PORT:-19530}          # Milvus端口
+
+      # 必需的API密钥（从环境变量或.env文件获取）
+      - SILICONFLOW_API_KEY=${SILICONFLOW_API_KEY}
+      - SILICONFLOW_API_BASE=${SILICONFLOW_API_BASE:-https://api.siliconflow.cn/v1}
+
+      # MCP服务配置
+      - MCP_SERVER_NAME=HKEX MCP Server
+      - MCP_SERVER_VERSION=1.0.0
+      - MCP_MAX_WORKERS=${MCP_MAX_WORKERS:-4}     # 最大工作线程数
+      - MCP_TIMEOUT=${MCP_TIMEOUT:-120}            # 请求超时时间（秒）
+    restart: unless-stopped                     # 手动停止前自动重启
+
+    # 健康检查配置
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:8188/health"]
+      interval: 30s                             # 每30秒检查一次
+      timeout: 10s                              # 单次检查超时时间
+      retries: 3                                # 连续失败3次认为不健康
+      start_period: 45s                         # MCP启动需要45秒准备期
+
+    # 网络配置（使用默认网络或自定义网络）
+    networks:
+      - hkex-mcp-network
+
+    # 日志配置
+    logging:
+      driver: "json-file"                       # 使用JSON格式日志
+      options:
+        max-size: "50m"                         # 单个日志文件最大50MB
+        max-file: "5"                           # 保留最近5个日志文件
+        labels: "service=hkex-mcp,version=1.0.0"
+
+    # 资源限制（生产环境建议设置）
+    deploy:
+      resources:
+        limits:
+          memory: 2G                             # 最大内存2GB
+          cpus: '1.0'                            # 最大CPU 1核
+        reservations:
+          memory: 1G                             # 预留内存1GB
+          cpus: '0.5'                            # 预留CPU 0.5核
+
+# =============================================================================
+# 网络配置
+# =============================================================================
+networks:
+  hkex-mcp-network:
+    driver: bridge                               # 使用桥接网络模式
+    ipam:
+      driver: default                           # 使用默认IPAM驱动
+      config:
+        - subnet: 172.21.0.0/16                # 自定义子网，避免与其他服务冲突
+
+# =============================================================================
+# 数据卷配置
+# =============================================================================
+volumes:
+  mcp_logs:
+    driver: local                               # 本地存储驱动
+    labels:
+      - "service=hkex-mcp"
